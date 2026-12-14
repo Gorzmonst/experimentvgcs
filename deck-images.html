@@ -68,13 +68,13 @@
     display: flex;
     align-items: stretch;
     color: white;
-    width: 820px;
-    height: 180px;
+    width: 800px;
+    height: 155px;
     overflow: hidden;
   }
   .deck-img-wrap {
     position: relative;
-    width: 240px;
+    width: 200px;
     height: 100%;
     flex-shrink: 0;
     overflow: hidden;
@@ -91,26 +91,26 @@
     position: absolute;
     top: 0;
     right: 0;
-    width: 110px;
+    width: 80px;
     height: 100%;
-    background: linear-gradient(to right, transparent, #000);
+    background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1));
     pointer-events: none;
   }
   .info {
     flex: 1;
-    padding: 24px 20px 24px 16px;
+    padding: 18px 16px 18px 12px;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
   .code {
-    font-size: 38px;
+    font-size: 34px;
     font-weight: bold;
     letter-spacing: 1px;
   }
   .name {
-    font-size: 28px;
-    margin-top: 8px;
+    font-size: 26px;
+    margin-top: 6px;
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
@@ -138,8 +138,8 @@
   </div>
 
   <p class="note">
-    ※ 背景は 1920×1080。<br>
-    ※ カード画像は黒枠の左・上・下にぴったり、右側はグラデーション。
+    ※ ridelines.csv は同じフォルダから相対パスで読み込みます。<br>
+    ※ グラデーションは黒枠内に収まるように調整済み。
   </p>
 </div>
 
@@ -153,19 +153,18 @@ let headers = [];
 let rideLoaded = false;
 let bgLoaded = false;
 
-const BG_URL = 'https://gorzmonst.github.io/experimentvgcs/expvgcs_background2.png';
-const RIDELINES_URL = 'https://gorzmonst.github.io/experimentvgcs/ridelines.csv';
+const BG_URL = './expvgcs_background2.png';
+const RIDELINES_URL = './ridelines.csv';
 
-// ユーザー指定座標（1920x1080）
 const positions = [
-  { top: 171, left: 97 },    // 1st
-  { top: 171, left: 1026 },  // 2nd
-  { top: 387, left: 97 },    // 3rd
-  { top: 387, left: 1026 },  // 4th
-  { top: 605, left: 97 },    // 5th
-  { top: 605, left: 1026 },  // 6th
-  { top: 821, left: 97 },    // 7th
-  { top: 821, left: 1026 },  // 8th
+  { top: 171, left: 97 },
+  { top: 171, left: 1026 },
+  { top: 387, left: 97 },
+  { top: 387, left: 1026 },
+  { top: 605, left: 97 },
+  { top: 605, left: 1026 },
+  { top: 821, left: 97 },
+  { top: 821, left: 1026 },
 ];
 
 function parseCSV(text) {
@@ -235,8 +234,9 @@ async function loadRideLines() {
     statusEl.textContent = `ridelines.csv 読み込み完了（${Object.keys(rideMap).length}件）`;
     statusEl.className = 'status';
   } catch (e) {
-    statusEl.textContent = 'ridelines.csv の読み込みに失敗しました';
+    statusEl.textContent = 'ridelines.csv の読み込みに失敗しました（同じフォルダに置いてください）';
     statusEl.className = 'status error';
+    console.error(e);
   }
 }
 
