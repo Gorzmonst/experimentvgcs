@@ -22,7 +22,7 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
   .controls label { display: block; margin: 10px 0 5px; font-weight: bold; }
-  .controls input[type="text"], .controls select, .controls input[type="file"] {
+  .controls input[type="text"], .controls input[type="file"] {
     width: 100%;
     padding: 8px;
     margin-bottom: 10px;
@@ -47,7 +47,7 @@
     width: 1200px;
     margin: 20px auto;
     background: #e8e8e8;
-    background-image: linear-gradient(45deg, #e0e0e0 25%, transparent 25%),
+    background-image: linear-gradient(45deg, #e0e0e0 25%, transparent 25%), 
                       linear-gradient(-45deg, #e0e0e0 25%, transparent 25%),
                       linear-gradient(45deg, transparent 75%, #e0e0e0 75%),
                       linear-gradient(-45deg, transparent 75%, #e0e0e0 75%);
@@ -122,6 +122,8 @@
     letter-spacing: 1px;
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
+  .status { color: #0a0; font-weight: bold; }
+  .status.error { color: #c00; }
 </style>
 </head>
 <body>
@@ -138,15 +140,14 @@
   <label>トナメル結果CSV</label>
   <input type="file" id="resultsFile" accept=".csv">
 
-  <label>ridelines.csv</label>
-  <input type="file" id="rideFile" accept=".csv">
+  <p id="rideStatus" class="status">ridelines.csv を読み込み中...</p>
 
   <button class="btn" onclick="loadAndGenerate()">生成する</button>
   <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像をダウンロード（PNG）</button>
 
   <p class="note">
+    ※ 同じフォルダに <code>ridelines.csv</code> を置いてください（自動読み込み）。<br>
     ※ トナメルCSVの「プレイヤーネーム」「使用されるデッキのG3」「使用されるデッキのデッキログ」「順位」を自動認識します。<br>
-    ※ 使用デッキはridelines.csvの正式名称または略称と一致させてください。<br>
     ※ 画像は公式サイトのURLを自動生成します。
   </p>
 </div>
@@ -162,6 +163,7 @@
 let resultsData = [];
 let rideMap = {};
 let headers = [];
+let rideLoaded = false;
 
 function parseCSV(text) {
   const lines = text.trim().split(/\r?\n/);
@@ -196,27 +198,15 @@ function getImageUrl(cardNo) {
   return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${folder}/${filename}`;
 }
 
-document.getElementById('resultsFile').addEventListener('change', function(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function(ev) {
-    const rows = parseCSV(ev.target.result);
-    if (rows.length < 2) return alert('CSVが空です');
-    headers = rows[0];
-    resultsData = rows.slice(1).filter(r => r.some(cell => cell));
-    console.log('結果CSV読み込み完了:', resultsData.length + '件');
-  };
-  reader.readAsText(file, 'UTF-8');
-});
-
-document.getElementById('rideFile').addEventListener('change', function(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = function(ev) {
-    const rows = parseCSV(ev.target.result);
-    if (rows.length < 2) return alert('ridelines.csvが空です');
+// ページ読み込み時に ./ridelines.csv を自動取得
+async function loadRideLines() {
+  const statusEl = document.getElementById('rideStatus');
+  try {
+    const res = await fetch('./ridelines.csv');
+    if (!res.ok) throw new Error('読み込み失敗');
+    const text = await res.text();
+    const rows = parseCSV(text);
+    if (rows.length < 2) throw new Error('データなし');
 
     rideMap = {};
     const header = rows[0];
@@ -236,16 +226,34 @@ document.getElementById('rideFile').addEventListener('change', function(e) {
         if (abbr) rideMap[abbr] = cardNo;
       }
     }
-    console.log('ライドライン読み込み完了:', Object.keys(rideMap).length + '件');
+    rideLoaded = true;
+    statusEl.textContent = `ridelines.csv 読み込み完了（${Object.keys(rideMap).length}件）`;
+    statusEl.className = 'status';
+  } catch (e) {
+    statusEl.textContent = 'ridelines.csv の自動読み込みに失敗しました。同じフォルダに置いてください。';
+    statusEl.className = 'status error';
+    console.error(e);
+  }
+}
+
+document.getElementById('resultsFile').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const rows = parseCSV(ev.target.result);
+    if (rows.length < 2) return alert('CSVが空です');
+    headers = rows[0];
+    resultsData = rows.slice(1).filter(r => r.some(cell => cell));
+    console.log('結果CSV読み込み完了:', resultsData.length + '件');
   };
   reader.readAsText(file, 'UTF-8');
 });
 
 function loadAndGenerate() {
+  if (!rideLoaded) return alert('ridelines.csv がまだ読み込まれていません');
   if (resultsData.length === 0) return alert('トナメルCSVを読み込んでください');
-  if (Object.keys(rideMap).length === 0) return alert('ridelines.csvを読み込んでください');
 
-  // トナメル列を自動検出
   const rankIdx = headers.findIndex(h => h.includes('順位'));
   const nameIdx = headers.findIndex(h => h.includes('プレイヤーネーム'));
   const deckIdx = headers.findIndex(h => h.includes('使用されるデッキのG3'));
@@ -255,7 +263,6 @@ function loadAndGenerate() {
     return alert('必要な列が見つかりません（プレイヤーネーム / 使用されるデッキのG3 / 使用されるデッキのデッキログ）');
   }
 
-  // 順位でソートして上位8件
   let sorted = [...resultsData];
   if (rankIdx !== -1) {
     sorted.sort((a, b) => {
@@ -333,6 +340,9 @@ async function downloadImage() {
     alert('画像生成に失敗しました。\n画像のCORS制限が原因の可能性があります。画面のスクリーンショットを撮ってください。\n' + e.message);
   }
 }
+
+// 起動時にridelines.csvを読み込む
+loadRideLines();
 </script>
 </body>
 </html>
