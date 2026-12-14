@@ -53,18 +53,17 @@
   .btn-download:hover { background: #e6c15a; }
 
   #preview-wrapper {
-    width: 864px;
-    height: 486px;
+    width: 100%;
+    max-width: 960px;
     margin: 20px auto;
-    border-radius: 4px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-    overflow: hidden;
+    text-align: center;
   }
   #board {
-    width: 1920px;
-    height: 1080px;
-    transform: scale(0.45);
-    transform-origin: top left;
+    width: 100%;
+    height: auto;
+    max-width: 960px;
+    border-radius: 4px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
@@ -101,7 +100,7 @@
   </div>
 
   <div id="adjustPanel">
-    <div>Canvas上をドラッグして画像・テキストを調整（右クリックで保存可能）</div>
+    <div>Canvas上をクリックして画像・テキストを選択し、ドラッグ・拡大縮小</div>
     拡大率 <input type="range" id="zoomSlider" min="50" max="250" value="100" oninput="onZoom(this.value)">
     <span id="zoomVal">100%</span>
     <button onclick="resetSelected()">選択をリセット</button>
@@ -138,7 +137,7 @@ let dragging = null;
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:19';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:26';
 
 const positions = [
   { top: 172, left: 97 },
@@ -340,44 +339,47 @@ function render() {
     const imgAdj = imageAdj[deckNorm] || { dx: 0, dy: 0, zoom: 1 };
     const nAdj = nameAdj[i] || { dx: 0, dy: 0, zoom: 1 };
 
-    // カード画像
     if (img && img.complete && img.naturalWidth > 0) {
       ctx.save();
       ctx.beginPath();
       ctx.rect(pos.left, pos.top, 200, 170);
       ctx.clip();
-      ctx.translate(pos.left + 100, pos.top + 85);
-      ctx.scale(imgAdj.zoom, imgAdj.zoom);
-      ctx.translate(imgAdj.dx, imgAdj.dy);
-      ctx.drawImage(img, -100, -85, 200, 170);
+
+      const aspect = img.naturalWidth / img.naturalHeight;
+      let drawW = 200 * imgAdj.zoom;
+      let drawH = drawW / aspect;
+      if (drawH < 170) {
+        drawH = 170 * imgAdj.zoom;
+        drawW = drawH * aspect;
+      }
+
+      ctx.translate(pos.left + 100 + imgAdj.dx, pos.top + 85 + imgAdj.dy);
+      ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
       ctx.restore();
     }
 
-    // グラデーション
     const grad = ctx.createLinearGradient(pos.left + 120, 0, pos.left + 200, 0);
     grad.addColorStop(0, 'rgba(0,0,0,0)');
     grad.addColorStop(1, 'rgba(0,0,0,1)');
     ctx.fillStyle = grad;
     ctx.fillRect(pos.left + 120, pos.top, 80, 170);
 
-    // デッキログコード
     ctx.save();
     ctx.font = `bold 56px "Noto Serif JP", serif`;
     ctx.fillStyle = '#fff';
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 0.15;
+    ctx.lineWidth = 0.1;
     ctx.translate(pos.left + 220 + codeAdj.dx, pos.top + 50 + codeAdj.dy);
     ctx.scale(codeAdj.zoom, codeAdj.zoom);
     ctx.strokeText(code, 0, 0);
     ctx.fillText(code, 0, 0);
     ctx.restore();
 
-    // 名前
     ctx.save();
     ctx.font = `bold 72px "Noto Serif JP", serif`;
     ctx.fillStyle = '#fff';
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 0.15;
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 0.1;
     ctx.translate(pos.left + 220 + nAdj.dx, pos.top + 120 + nAdj.dy);
     ctx.scale(nAdj.zoom, nAdj.zoom);
     ctx.strokeText(name + '選手', 0, 0);
@@ -385,7 +387,6 @@ function render() {
     ctx.restore();
   });
 
-  // タイムスタンプ
   ctx.font = '15px sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.65)';
   ctx.fillText(GROK_GENERATED_AT, 1700, 1060);
@@ -426,12 +427,49 @@ function resetAll() {
   selected = null;
 }
 
-// 簡易的なドラッグ（Canvas上）
 document.getElementById('board').addEventListener('pointerdown', (e) => {
   if (!adjustMode) return;
-  // 簡易実装：最初の画像を選択状態にする（必要に応じて改善）
-  selected = { type: 'image', key: Object.keys(imageAdj)[0] };
+  const rect = e.target.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (1920 / rect.width);
+  const y = (e.clientY - rect.top) * (1080 / rect.height);
+
+  for (let i = entryData.length - 1; i >= 0; i--) {
+    const entry = entryData[i];
+    const pos = entry.pos;
+
+    if (x >= pos.left + 210 && x <= pos.left + 800 && y >= pos.top + 90 && y <= pos.top + 160) {
+      selected = { type: 'name', index: i };
+      dragging = { startX: e.clientX, startY: e.clientY, startDx: nameAdj[i].dx, startDy: nameAdj[i].dy };
+      return;
+    }
+    if (x >= pos.left + 210 && x <= pos.left + 800 && y >= pos.top + 20 && y <= pos.top + 80) {
+      selected = { type: 'code' };
+      dragging = { startX: e.clientX, startY: e.clientY, startDx: codeAdj.dx, startDy: codeAdj.dy };
+      return;
+    }
+    if (x >= pos.left && x <= pos.left + 200 && y >= pos.top && y <= pos.top + 170) {
+      selected = { type: 'image', key: entry.deckNorm };
+      const adj = imageAdj[entry.deckNorm];
+      dragging = { startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
+      return;
+    }
+  }
 });
+
+window.addEventListener('pointermove', (e) => {
+  if (!dragging || !selected) return;
+  const scale = 0.45;
+  let adj;
+  if (selected.type === 'image') adj = imageAdj[selected.key];
+  else if (selected.type === 'code') adj = codeAdj;
+  else if (selected.type === 'name') adj = nameAdj[selected.index];
+  if (!adj) return;
+  adj.dx = dragging.startDx + (e.clientX - dragging.startX) / scale;
+  adj.dy = dragging.startDy + (e.clientY - dragging.startY) / scale;
+  render();
+});
+
+window.addEventListener('pointerup', () => { dragging = null; });
 
 loadRideLines();
 loadNations();
