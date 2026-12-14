@@ -1,191 +1,338 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>デッキ公開画像</title>
-  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
-  <style>
-    body {
-      font-family: "Helvetica Neue", Arial, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 20px;
-      line-height: 1.6;
-    }
-    .deck-card {
-      border: 2px solid #333;
-      border-radius: 12px;
-      padding: 15px;
-      margin: 15px;
-      background: #fff;
-      width: 280px;
-      display: inline-block;
-      vertical-align: top;
-      text-align: center;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
-    }
-    .deck-card img {
-      max-height: 180px;
-      max-width: 100%;
-      display: block;
-      margin: 0 auto 10px;
-    }
-    .deck-card h3 {
-      margin: 8px 0 4px;
-      font-size: 1.1em;
-    }
-    .deck-card p {
-      margin: 4px 0;
-      font-size: 1em;
-    }
-    button { padding: 6px 12px; margin: 5px; cursor: pointer; }
-    #cards { text-align: center; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FINAL決勝進出者 画像作成ツール</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif;
+    background: #f0f0f0;
+    margin: 0;
+    padding: 20px;
+    color: #333;
+  }
+  h1 { text-align: center; margin-bottom: 10px; }
+  .controls {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  .controls label { display: block; margin: 10px 0 5px; font-weight: bold; }
+  .controls input[type="text"], .controls select, .controls input[type="file"] {
+    width: 100%;
+    padding: 8px;
+    margin-bottom: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+  }
+  .btn {
+    background: #333;
+    color: white;
+    border: none;
+    padding: 12px 24px;
+    font-size: 16px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin: 5px;
+  }
+  .btn:hover { background: #555; }
+  .btn-download { background: #d4af37; color: #000; font-weight: bold; }
+  .btn-download:hover { background: #e6c15a; }
+
+  #board {
+    width: 1200px;
+    margin: 20px auto;
+    background: #e8e8e8;
+    background-image: linear-gradient(45deg, #e0e0e0 25%, transparent 25%),
+                      linear-gradient(-45deg, #e0e0e0 25%, transparent 25%),
+                      linear-gradient(45deg, transparent 75%, #e0e0e0 75%),
+                      linear-gradient(-45deg, transparent 75%, #e0e0e0 75%);
+    background-size: 20px 20px;
+    background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .header {
+    background: #111;
+    color: white;
+    text-align: center;
+    padding: 18px 0;
+    font-size: 36px;
+    font-weight: 900;
+    letter-spacing: 2px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 16px;
+  }
+  .card {
+    background: #000;
+    display: flex;
+    align-items: center;
+    height: 110px;
+    position: relative;
+    overflow: hidden;
+  }
+  .deck-img {
+    width: 100px;
+    height: 100px;
+    object-fit: cover;
+    flex-shrink: 0;
+    margin: 5px;
+  }
+  .info {
+    flex: 1;
+    padding: 8px 12px;
+    color: white;
+  }
+  .code {
+    font-size: 22px;
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+  .name {
+    font-size: 18px;
+    margin-top: 4px;
+  }
+  .rank {
+    font-size: 42px;
+    font-weight: 900;
+    padding: 0 16px;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+    flex-shrink: 0;
+  }
+  .rank-1 { color: #FFD700; }
+  .rank-2 { color: #7FDBFF; }
+  .rank-3 { color: #CD7F32; }
+  .rank-other { color: white; text-shadow: 1px 1px 2px #000, -1px -1px 2px #000; }
+  .footer {
+    background: #111;
+    color: white;
+    text-align: center;
+    padding: 14px 0;
+    font-size: 18px;
+    font-weight: bold;
+    letter-spacing: 1px;
+  }
+  .note { font-size: 13px; color: #666; margin-top: 10px; }
+</style>
 </head>
 <body>
-  <p><a href="index.html">← トップへ戻る</a></p>
-  <h1>上位デッキ公開用画像</h1>
 
-  <p>
-    トナメルCSV：<input type="file" id="csvFile" accept=".csv">
-    デッキ名カラム：<input type="text" id="deckColumn" value="使用デッキ" style="width:140px">
-    <button onclick="processCSV()">読み込み</button>
+<h1>FINAL決勝進出者 画像作成ツール</h1>
+
+<div class="controls">
+  <label>タイトル</label>
+  <input type="text" id="titleInput" value="FINAL決勝進出者">
+
+  <label>フッターテキスト</label>
+  <input type="text" id="footerInput" value="EXPVGCS Masters FINAL in 2026.04.04">
+
+  <label>トナメル結果CSV</label>
+  <input type="file" id="resultsFile" accept=".csv">
+
+  <label>ridelines.csv</label>
+  <input type="file" id="rideFile" accept=".csv">
+
+  <button class="btn" onclick="loadAndGenerate()">生成する</button>
+  <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像をダウンロード（PNG）</button>
+
+  <p class="note">
+    ※ トナメルCSVの「プレイヤーネーム」「使用されるデッキのG3」「使用されるデッキのデッキログ」「順位」を自動認識します。<br>
+    ※ 使用デッキはridelines.csvの正式名称または略称と一致させてください。<br>
+    ※ 画像は公式サイトのURLを自動生成します。
   </p>
+</div>
 
-  <p>
-    ライドラインCSV（任意）：<input type="file" id="rideCsv" accept=".csv">
-    <button onclick="loadRideLines()">マッピング読み込み</button>
-    <span id="rideStatus">マッピング未読み込み</span>
-  </p>
+<div id="board" style="display:none;">
+  <div class="header" id="boardTitle">FINAL決勝進出者</div>
+  <div class="grid" id="grid"></div>
+  <div class="footer" id="boardFooter"></div>
+</div>
 
-  <div id="cards"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+let resultsData = [];
+let rideMap = {};
+let headers = [];
 
-  <script>
-    let rideMap = {};
-
-    function getCardImageUrl(cardNo) {
-      if (!cardNo) return null;
-      const parts = cardNo.split('/');
-      if (parts.length < 2) return null;
-      const set = parts[0];
-      const num = parts[1].padStart(3, '0');
-      const setLower = set.toLowerCase().replace(/-/g, '');
-      return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${set}/${setLower}_${num}.png`;
-    }
-
-    function loadRideLines() {
-      const file = document.getElementById('rideCsv').files[0];
-      const doParse = (textOrFile) => {
-        Papa.parse(textOrFile, {
-          header: true,
-          skipEmptyLines: true,
-          complete: (res) => {
-            buildRideMap(res.data);
-            document.getElementById('rideStatus').textContent =
-              `マッピング読み込み完了（${Object.keys(rideMap).length}件）`;
-          }
-        });
-      };
-
-      if (file) {
-        doParse(file);
+function parseCSV(text) {
+  const lines = text.trim().split(/\r?\n/);
+  return lines.map(line => {
+    const result = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        inQuotes = !inQuotes;
+      } else if (char === ',' && !inQuotes) {
+        result.push(current.trim().replace(/^"|"$/g, ''));
+        current = '';
       } else {
-        fetch('./ridelines.csv')
-          .then(r => {
-            if (!r.ok) throw new Error();
-            return r.text();
-          })
-          .then(text => doParse(text))
-          .catch(() => {
-            document.getElementById('rideStatus').textContent = 'ridelines.csv が見つかりません。ファイルを選択してください';
-          });
+        current += char;
       }
     }
+    result.push(current.trim().replace(/^"|"$/g, ''));
+    return result;
+  });
+}
 
-    function buildRideMap(data) {
-      rideMap = {};
-      data.forEach(row => {
-        const abbr = (row['略称'] || '').trim();
-        const full = (row['正式名称'] || '').trim();
-        const cardNo = (row['カード番号'] || '').trim();
-        if (!abbr && !full) return;
-        const img = getCardImageUrl(cardNo);
-        const entry = { 正式名称: full, カード番号: cardNo, 画像URL: img };
-        if (abbr) rideMap[abbr] = entry;
-        if (full) rideMap[full] = entry;
-      });
+function getImageUrl(cardNo) {
+  if (!cardNo) return '';
+  const parts = cardNo.split('/');
+  if (parts.length !== 2) return '';
+  const setCode = parts[0];
+  const num = parts[1].padStart(3, '0');
+  const folder = setCode;
+  const filename = setCode.toLowerCase().replace(/-/g, '') + '_' + num + '.png';
+  return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${folder}/${filename}`;
+}
+
+document.getElementById('resultsFile').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const rows = parseCSV(ev.target.result);
+    if (rows.length < 2) return alert('CSVが空です');
+    headers = rows[0];
+    resultsData = rows.slice(1).filter(r => r.some(cell => cell));
+    console.log('結果CSV読み込み完了:', resultsData.length + '件');
+  };
+  reader.readAsText(file, 'UTF-8');
+});
+
+document.getElementById('rideFile').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const rows = parseCSV(ev.target.result);
+    if (rows.length < 2) return alert('ridelines.csvが空です');
+
+    rideMap = {};
+    const header = rows[0];
+    const nameIdx = header.findIndex(h => h.includes('正式名称'));
+    const cardIdx = header.findIndex(h => h.includes('カード番号'));
+    const abbrStart = header.findIndex(h => h.includes('略称1'));
+
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const officialName = row[nameIdx]?.trim();
+      const cardNo = row[cardIdx]?.trim();
+      if (!officialName || !cardNo) continue;
+
+      rideMap[officialName] = cardNo;
+      for (let j = 0; j < 4; j++) {
+        const abbr = row[abbrStart + j]?.trim();
+        if (abbr) rideMap[abbr] = cardNo;
+      }
     }
+    console.log('ライドライン読み込み完了:', Object.keys(rideMap).length + '件');
+  };
+  reader.readAsText(file, 'UTF-8');
+});
 
-    function getRideInfo(deckName) {
-      const key = (deckName || '').trim();
-      return rideMap[key] || null;
-    }
+function loadAndGenerate() {
+  if (resultsData.length === 0) return alert('トナメルCSVを読み込んでください');
+  if (Object.keys(rideMap).length === 0) return alert('ridelines.csvを読み込んでください');
 
-    function processCSV() {
-      const file = document.getElementById('csvFile').files[0];
-      const columnName = document.getElementById('deckColumn').value.trim();
-      if (!file) return alert('CSVを選択してください');
+  // トナメル列を自動検出
+  const rankIdx = headers.findIndex(h => h.includes('順位'));
+  const nameIdx = headers.findIndex(h => h.includes('プレイヤーネーム'));
+  const deckIdx = headers.findIndex(h => h.includes('使用されるデッキのG3'));
+  const codeIdx = headers.findIndex(h => h.includes('使用されるデッキのデッキログ'));
 
-      Papa.parse(file, {
-        header: true,
-        skipEmptyLines: true,
-        complete: (results) => {
-          const counts = {};
-          let total = 0;
-          results.data.forEach(row => {
-            const deck = (row[columnName] || '').trim();
-            if (deck) {
-              counts[deck] = (counts[deck] || 0) + 1;
-              total++;
-            }
-          });
-          if (!total) return alert('データが見つかりません。カラム名を確認してください');
+  if (nameIdx === -1 || deckIdx === -1 || codeIdx === -1) {
+    return alert('必要な列が見つかりません（プレイヤーネーム / 使用されるデッキのG3 / 使用されるデッキのデッキログ）');
+  }
 
-          // 使用率の高い順にソート（上位12件）
-          const sorted = Object.entries(counts)
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 12);
-
-          const container = document.getElementById('cards');
-          container.innerHTML = '';
-
-          sorted.forEach(([name, count], idx) => {
-            const percent = (count / total * 100).toFixed(1);
-            const info = getRideInfo(name);
-            const imgUrl = info ? info.画像URL : '';
-            const displayName = info && info.正式名称 ? info.正式名称 : name;
-
-            const card = document.createElement('div');
-            card.className = 'deck-card';
-            card.id = 'card-' + idx;
-            card.innerHTML = `
-              ${imgUrl ? `<img src="${imgUrl}" alt="${displayName}" crossorigin="anonymous" onerror="this.style.display='none'">` : '<div style="height:180px; background:#f0f0f0; display:flex; align-items:center; justify-content:center; color:#999;">画像なし</div>'}
-              <h3>${displayName}</h3>
-              <p>${count}人使用<br>（${percent}%）</p>
-              <button onclick="downloadCard(${idx}, '${name.replace(/'/g, "\\'")}')">この画像をダウンロード</button>
-            `;
-            container.appendChild(card);
-          });
-        }
-      });
-    }
-
-    function downloadCard(idx, name) {
-      const el = document.getElementById('card-' + idx);
-      html2canvas(el, { scale: 2, useCORS: true, allowTaint: true }).then(canvas => {
-        const a = document.createElement('a');
-        a.href = canvas.toDataURL('image/png');
-        a.download = `${name}_deck.png`;
-        a.click();
-      });
-    }
-
-    // ページ読み込み時に自動でマッピングを試みる
-    window.addEventListener('load', () => {
-      loadRideLines();
+  // 順位でソートして上位8件
+  let sorted = [...resultsData];
+  if (rankIdx !== -1) {
+    sorted.sort((a, b) => {
+      const ra = parseInt(a[rankIdx]) || 999;
+      const rb = parseInt(b[rankIdx]) || 999;
+      return ra - rb;
     });
-  </script>
+  }
+  const top8 = sorted.slice(0, 8);
+
+  const title = document.getElementById('titleInput').value;
+  const footer = document.getElementById('footerInput').value;
+
+  document.getElementById('boardTitle').textContent = title;
+  document.getElementById('boardFooter').textContent = footer;
+
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+
+  const ranks = ['1st','2nd','3rd','4th','5th','6th','7th','8th'];
+  const rankClasses = ['rank-1','rank-2','rank-3','rank-other','rank-other','rank-other','rank-other','rank-other'];
+
+  top8.forEach((row, i) => {
+    const name = row[nameIdx] || '名前なし';
+    const deckName = (row[deckIdx] || '').trim();
+    const code = row[codeIdx] || '';
+
+    const cardNo = rideMap[deckName] || '';
+    const imgUrl = getImageUrl(cardNo);
+
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const img = document.createElement('img');
+    img.className = 'deck-img';
+    img.crossOrigin = 'anonymous';
+    img.src = imgUrl || 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="100" height="100"%3E%3Crect fill="%23333" width="100" height="100"/%3E%3Ctext fill="white" font-size="12" x="50" y="55" text-anchor="middle"%3ENo Image%3C/text%3E%3C/svg%3E';
+    img.alt = deckName;
+    img.onerror = function() {
+      this.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="100" height="100"%3E%3Crect fill="%23555" width="100" height="100"/%3E%3Ctext fill="white" font-size="10" x="50" y="55" text-anchor="middle"%3ELoad Error%3C/text%3E%3C/svg%3E';
+    };
+
+    const info = document.createElement('div');
+    info.className = 'info';
+    info.innerHTML = `<div class="code">${code}</div><div class="name">${name}選手</div>`;
+
+    const rank = document.createElement('div');
+    rank.className = `rank ${rankClasses[i]}`;
+    rank.textContent = ranks[i];
+
+    card.appendChild(img);
+    card.appendChild(info);
+    card.appendChild(rank);
+    grid.appendChild(card);
+  });
+
+  document.getElementById('board').style.display = 'block';
+  document.getElementById('downloadBtn').style.display = 'inline-block';
+}
+
+async function downloadImage() {
+  const board = document.getElementById('board');
+  try {
+    const canvas = await html2canvas(board, {
+      scale: 2,
+      useCORS: true,
+      backgroundColor: '#e8e8e8',
+      logging: false
+    });
+    const link = document.createElement('a');
+    link.download = 'final_top8.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch (e) {
+    alert('画像生成に失敗しました。\n画像のCORS制限が原因の可能性があります。画面のスクリーンショットを撮ってください。\n' + e.message);
+  }
+}
+</script>
 </body>
 </html>
