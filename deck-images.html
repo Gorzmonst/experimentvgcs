@@ -118,6 +118,11 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
+    position: relative;
+  }
+  .code-wrap, .name-wrap {
+    position: absolute;
+    cursor: move;
   }
   .code {
     font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
@@ -135,7 +140,6 @@
     font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
     font-size: 72px;
     font-weight: bold;
-    margin-top: -4px;
     -webkit-text-stroke: 0.15px #000;
     text-shadow: 
       0.15px 0.15px 0 #000,
@@ -193,15 +197,14 @@
   </div>
 
   <div id="adjustPanel">
-    <div>枠の中で画像をドラッグして移動、スライダーで拡大（顔を大きく見せる用）</div>
+    <div>画像（同じカードのみ同期）／デッキログ（全同期）／名前（個別）をドラッグ・拡大縮小</div>
     拡大率 <input type="range" id="zoomSlider" min="50" max="250" value="100" oninput="onZoom(this.value)">
     <span id="zoomVal">100%</span>
-    <button onclick="resetSelected()">選択をリセット</button>
     <button onclick="resetAll()">全リセット</button>
   </div>
 
   <p class="note">
-    ※ デッキログコードは国家色で縁取りされます。
+    ※ 画像は同じカードのみ同期、デッキログは全同期、名前は個別です。
   </p>
 </div>
 
@@ -219,15 +222,19 @@ let rideLoaded = false;
 let nationLoaded = false;
 let bgLoaded = false;
 let adjustMode = false;
-let imageAdj = {};
+
+// 調整データ
+let imageAdj = {}; // deckKey -> {dx, dy, zoom}
+let codeAdj = { dx: 0, dy: 0, zoom: 1 }; // 全同期
+let nameAdj = []; // 個別 [{dx, dy, zoom}, ...]
 let entryDecks = [];
-let selectedDeck = null;
+let selected = null; // {type, key or index}
 let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:59';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:03';
 
 const positions = [
   { top: 172, left: 97 },
@@ -387,6 +394,8 @@ function loadAndGenerate() {
   const board = document.getElementById('board');
   board.innerHTML = '';
   imageAdj = {};
+  codeAdj = { dx: 0, dy: 0, zoom: 1 };
+  nameAdj = top8.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
   entryDecks = [];
 
   const timestamp = document.createElement('div');
@@ -419,24 +428,33 @@ function loadAndGenerate() {
     const clip = document.createElement('div');
     clip.className = 'deck-img-clip';
 
-    const wrap = document.createElement('div');
-    wrap.className = 'deck-img-wrap';
-    wrap.dataset.index = i;
-    wrap.dataset.deck = deckNorm;
+    const imgWrap = document.createElement('div');
+    imgWrap.className = 'deck-img-wrap';
+    imgWrap.dataset.type = 'image';
+    imgWrap.dataset.deck = deckNorm;
 
     const img = document.createElement('img');
     img.className = 'deck-img';
-    wrap.appendChild(img);
-    clip.appendChild(wrap);
+    imgWrap.appendChild(img);
+    clip.appendChild(imgWrap);
 
     if (imgUrl) loadCardImage(imgUrl, img);
 
     const info = document.createElement('div');
     info.className = 'info';
-    info.innerHTML = `
-      <div class="code" style="-webkit-text-stroke: 0.15px ${borderColor}; text-shadow: 0.15px 0.15px 0 ${borderColor}, -0.15px -0.15px 0 ${borderColor}, 0.15px -0.15px 0 ${borderColor}, -0.15px 0.15px 0 ${borderColor};">${code}</div>
-      <div class="name">${name}<span class="senshu">選手</span></div>
-    `;
+
+    const codeWrap = document.createElement('div');
+    codeWrap.className = 'code-wrap';
+    codeWrap.dataset.type = 'code';
+    codeWrap.innerHTML = `<div class="code" style="-webkit-text-stroke: 0.15px ${borderColor}; text-shadow: 0.15px 0.15px 0 ${borderColor}, -0.15px -0.15px 0 ${borderColor}, 0.15px -0.15px 0 ${borderColor}, -0.15px 0.15px 0 ${borderColor};">${code}</div>`;
+    info.appendChild(codeWrap);
+
+    const nameWrap = document.createElement('div');
+    nameWrap.className = 'name-wrap';
+    nameWrap.dataset.type = 'name';
+    nameWrap.dataset.index = i;
+    nameWrap.innerHTML = `<div class="name">${name}<span class="senshu">選手</span></div>`;
+    info.appendChild(nameWrap);
 
     entry.appendChild(clip);
     entry.appendChild(info);
@@ -445,6 +463,7 @@ function loadAndGenerate() {
 
   document.getElementById('downloadBtn').style.display = 'inline-block';
   setupDrag();
+  applyAll();
 }
 
 function toggleAdjustMode() {
@@ -457,14 +476,25 @@ function toggleAdjustMode() {
 
 function setupDrag() {
   const board = document.getElementById('board');
-  board.querySelectorAll('.deck-img-wrap').forEach(wrap => {
-    wrap.addEventListener('pointerdown', (e) => {
+  board.querySelectorAll('.deck-img-wrap, .code-wrap, .name-wrap').forEach(el => {
+    el.addEventListener('pointerdown', (e) => {
       if (!adjustMode) return;
-      const deck = wrap.dataset.deck;
-      selectedDeck = deck;
-      const adj = imageAdj[deck];
-      dragging = { deck, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
-      wrap.setPointerCapture(e.pointerId);
+      const type = el.dataset.type;
+      let adj, key;
+      if (type === 'image') {
+        key = el.dataset.deck;
+        adj = imageAdj[key];
+        selected = { type, key };
+      } else if (type === 'code') {
+        adj = codeAdj;
+        selected = { type };
+      } else if (type === 'name') {
+        const idx = parseInt(el.dataset.index);
+        adj = nameAdj[idx];
+        selected = { type, index: idx };
+      }
+      dragging = { type, key, index: selected.index, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
+      el.setPointerCapture(e.pointerId);
       updateZoomSlider();
       e.preventDefault();
     });
@@ -472,51 +502,70 @@ function setupDrag() {
 
   window.addEventListener('pointermove', (e) => {
     if (!dragging) return;
-    const adj = imageAdj[dragging.deck];
+    let adj;
+    if (dragging.type === 'image') adj = imageAdj[dragging.key];
+    else if (dragging.type === 'code') adj = codeAdj;
+    else if (dragging.type === 'name') adj = nameAdj[dragging.index];
     const scale = 0.45;
     adj.dx = dragging.startDx + (e.clientX - dragging.startX) / scale;
     adj.dy = dragging.startDy + (e.clientY - dragging.startY) / scale;
-    applyAdjForDeck(dragging.deck);
+    applyAll();
   });
 
   window.addEventListener('pointerup', () => { dragging = null; });
 }
 
-function applyAdjForDeck(deck) {
-  document.querySelectorAll(`.deck-img-wrap[data-deck="${deck}"]`).forEach(wrap => {
-    const adj = imageAdj[deck];
+function applyAll() {
+  // 画像（同じデッキ同期）
+  document.querySelectorAll('.deck-img-wrap').forEach(wrap => {
+    const deck = wrap.dataset.deck;
+    const adj = imageAdj[deck] || { dx: 0, dy: 0, zoom: 1 };
     wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
     wrap.style.transformOrigin = 'center center';
+  });
+  // デッキログ（全同期）
+  document.querySelectorAll('.code-wrap').forEach(wrap => {
+    wrap.style.transform = `translate(${codeAdj.dx}px, ${codeAdj.dy}px) scale(${codeAdj.zoom})`;
+    wrap.style.transformOrigin = 'left center';
+  });
+  // 名前（個別）
+  document.querySelectorAll('.name-wrap').forEach(wrap => {
+    const idx = parseInt(wrap.dataset.index);
+    const adj = nameAdj[idx] || { dx: 0, dy: 0, zoom: 1 };
+    wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
+    wrap.style.transformOrigin = 'left center';
   });
 }
 
 function onZoom(val) {
-  if (!selectedDeck) return;
-  imageAdj[selectedDeck].zoom = val / 100;
+  if (!selected) return;
+  let adj;
+  if (selected.type === 'image') adj = imageAdj[selected.key];
+  else if (selected.type === 'code') adj = codeAdj;
+  else if (selected.type === 'name') adj = nameAdj[selected.index];
+  if (adj) adj.zoom = val / 100;
   document.getElementById('zoomVal').textContent = val + '%';
-  applyAdjForDeck(selectedDeck);
+  applyAll();
 }
 
 function updateZoomSlider() {
-  if (!selectedDeck) return;
-  const z = Math.round(imageAdj[selectedDeck].zoom * 100);
+  if (!selected) return;
+  let adj;
+  if (selected.type === 'image') adj = imageAdj[selected.key];
+  else if (selected.type === 'code') adj = codeAdj;
+  else if (selected.type === 'name') adj = nameAdj[selected.index];
+  if (!adj) return;
+  const z = Math.round(adj.zoom * 100);
   document.getElementById('zoomSlider').value = z;
   document.getElementById('zoomVal').textContent = z + '%';
 }
 
-function resetSelected() {
-  if (!selectedDeck) return;
-  imageAdj[selectedDeck] = { dx: 0, dy: 0, zoom: 1 };
-  applyAdjForDeck(selectedDeck);
-  updateZoomSlider();
-}
-
 function resetAll() {
-  Object.keys(imageAdj).forEach(deck => {
-    imageAdj[deck] = { dx: 0, dy: 0, zoom: 1 };
-    applyAdjForDeck(deck);
-  });
-  selectedDeck = null;
+  Object.keys(imageAdj).forEach(k => imageAdj[k] = { dx: 0, dy: 0, zoom: 1 });
+  codeAdj = { dx: 0, dy: 0, zoom: 1 };
+  nameAdj = nameAdj.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
+  applyAll();
+  selected = null;
 }
 
 async function downloadImage() {
@@ -539,7 +588,7 @@ async function downloadImage() {
     link.href = canvas.toDataURL('image/png');
     link.click();
   } catch (e) {
-    alert('画像保存に失敗しました。\n公式サイトの画像が外部からの読み込みを制限している可能性があります。\n' + e.message);
+    alert('画像保存に失敗しました。\n' + e.message);
   } finally {
     board.style.transform = originalTransform;
   }
