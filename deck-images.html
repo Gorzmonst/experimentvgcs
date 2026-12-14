@@ -80,7 +80,6 @@
     height: 100%;
     flex-shrink: 0;
     overflow: hidden;
-    z-index: 11;
   }
   .deck-img {
     width: 100%;
@@ -88,7 +87,6 @@
     object-fit: cover;
     object-position: left center;
     display: block;
-    z-index: 12;
   }
   .deck-img-wrap::after {
     content: '';
@@ -99,7 +97,6 @@
     height: 100%;
     background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1));
     pointer-events: none;
-    z-index: 13;
   }
   .info {
     flex: 1;
@@ -107,7 +104,6 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
-    z-index: 11;
   }
   .code {
     font-size: 34px;
@@ -154,7 +150,7 @@
   </div>
 
   <p class="note">
-    ※ カード画像は背景の前面に表示されます（z-index指定済み）。
+    ※ usage.html と同じ画像読み込み方式を使用しています。
   </p>
 </div>
 
@@ -167,10 +163,11 @@ let rideMap = {};
 let headers = [];
 let rideLoaded = false;
 let bgLoaded = false;
+const imgCache = {};
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/14 23:56';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/14 23:57';
 
 const positions = [
   { top: 171, left: 97 },
@@ -197,6 +194,34 @@ function getImageUrl(cardNo) {
   if (/^\d+$/.test(num)) num = num.padStart(3, '0');
   const setLower = set.toLowerCase().replace(/-/g, '');
   return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${set}/${setLower}_${num}.png`;
+}
+
+function loadCardImage(url, imgElement) {
+  if (!url) return;
+  if (imgCache[url]) {
+    if (imgCache[url].ok) imgElement.src = url;
+    return;
+  }
+  imgCache[url] = { ok: false, failed: false };
+
+  const tryLoad = (useCors) => {
+    const img = new Image();
+    if (useCors) img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      imgCache[url].ok = true;
+      imgElement.src = url;
+    };
+    img.onerror = () => {
+      if (useCors) {
+        tryLoad(false);
+      } else {
+        imgCache[url].failed = true;
+        console.warn('画像読み込み失敗:', url);
+      }
+    };
+    img.src = url;
+  };
+  tryLoad(true);
 }
 
 function buildRideMap(data) {
@@ -312,14 +337,11 @@ function loadAndGenerate() {
 
     const img = document.createElement('img');
     img.className = 'deck-img';
-    img.crossOrigin = 'anonymous';
-    img.src = imgUrl || '';
-    img.onerror = function() { 
-      this.style.display = 'none'; 
-      console.warn('画像読み込み失敗:', imgUrl);
-    };
-
     wrap.appendChild(img);
+
+    if (imgUrl) {
+      loadCardImage(imgUrl, img);
+    }
 
     const info = document.createElement('div');
     info.className = 'info';
