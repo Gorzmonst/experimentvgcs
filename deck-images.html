@@ -43,15 +43,8 @@
   }
   .btn:hover { background: #555; }
   .btn.active { background: #e74c3c; }
-  .btn-download {
-    background: #d4af37;
-    color: #000;
-    font-weight: bold;
-    font-size: 18px;
-    padding: 14px 32px;
-  }
-  .btn-download:hover { background: #e6c15a; }
 
+  /* usage.html と同じCanvasスタイル */
   #board {
     width: 100%;
     max-width: 960px;
@@ -61,6 +54,9 @@
     background: #10162b;
     margin: 20px auto;
   }
+  #board.adjusting { cursor: grab; touch-action: none; }
+  #board.dragging { cursor: grabbing; }
+
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
   .status.error { color: #c00; }
@@ -93,7 +89,7 @@
   <div class="button-area">
     <button class="btn" onclick="loadAndGenerate()">生成する</button>
     <button class="btn" id="adjustModeBtn" onclick="toggleAdjustMode()">画像調整モード: OFF</button>
-    <button class="btn btn-download" onclick="downloadImage()">画像を保存（PNG）</button>
+    <button class="btn" onclick="downloadImage()">画像を保存（PNG）</button>
   </div>
 
   <div id="adjustPanel">
@@ -105,7 +101,7 @@
   </div>
 
   <p class="note">
-    ※ usage.html と同じCanvas表示方法です。右クリックで保存できるはずです。
+    ※ usage.html と同じCanvas表示・イベント処理です。
   </p>
 </div>
 
@@ -132,7 +128,7 @@ let dragging = null;
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:29';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:33';
 
 const positions = [
   { top: 172, left: 97 },
@@ -363,7 +359,7 @@ function render() {
     ctx.font = `bold 56px "Noto Serif JP", serif`;
     ctx.fillStyle = '#fff';
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 0.1;
+    ctx.lineWidth = 0.2;
     ctx.translate(pos.left + 220 + codeAdj.dx, pos.top + 50 + codeAdj.dy);
     ctx.scale(codeAdj.zoom, codeAdj.zoom);
     ctx.strokeText(code, 0, 0);
@@ -393,6 +389,7 @@ function toggleAdjustMode() {
   btn.textContent = `画像調整モード: ${adjustMode ? 'ON' : 'OFF'}`;
   btn.classList.toggle('active', adjustMode);
   document.getElementById('adjustPanel').style.display = adjustMode ? 'block' : 'none';
+  document.getElementById('board').classList.toggle('adjusting', adjustMode);
 }
 
 function onZoom(val) {
@@ -430,6 +427,7 @@ function downloadImage() {
   link.click();
 }
 
+// usage.html と同じイベント処理
 document.getElementById('board').addEventListener('pointerdown', (e) => {
   if (!adjustMode) return;
   const rect = e.target.getBoundingClientRect();
@@ -443,17 +441,20 @@ document.getElementById('board').addEventListener('pointerdown', (e) => {
     if (x >= pos.left + 210 && x <= pos.left + 800 && y >= pos.top + 90 && y <= pos.top + 160) {
       selected = { type: 'name', index: i };
       dragging = { startX: e.clientX, startY: e.clientY, startDx: nameAdj[i].dx, startDy: nameAdj[i].dy };
+      e.preventDefault();
       return;
     }
     if (x >= pos.left + 210 && x <= pos.left + 800 && y >= pos.top + 20 && y <= pos.top + 80) {
       selected = { type: 'code' };
       dragging = { startX: e.clientX, startY: e.clientY, startDx: codeAdj.dx, startDy: codeAdj.dy };
+      e.preventDefault();
       return;
     }
     if (x >= pos.left && x <= pos.left + 200 && y >= pos.top && y <= pos.top + 170) {
       selected = { type: 'image', key: entry.deckNorm };
       const adj = imageAdj[entry.deckNorm];
       dragging = { startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
+      e.preventDefault();
       return;
     }
   }
