@@ -23,7 +23,7 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
   .controls label { display: block; margin: 10px 0 5px; font-weight: bold; }
-  .controls input[type="file"] {
+  .controls input[type="file"], .controls input[type="range"] {
     width: 100%;
     padding: 8px;
     margin-bottom: 10px;
@@ -49,6 +49,7 @@
     padding: 14px 32px;
   }
   .btn-download:hover { background: #e6c15a; }
+  .btn.active { background: #e74c3c; }
 
   #board {
     width: 1920px;
@@ -79,6 +80,7 @@
     height: 100%;
     flex-shrink: 0;
     overflow: hidden;
+    cursor: move;
   }
   .deck-img {
     width: 100%;
@@ -86,6 +88,7 @@
     object-fit: cover;
     object-position: left center;
     display: block;
+    pointer-events: none;
   }
   .deck-img-wrap::after {
     content: '';
@@ -113,12 +116,29 @@
     font-size: 26px;
     margin-top: 6px;
   }
+  .timestamp {
+    position: absolute;
+    bottom: 12px;
+    right: 20px;
+    color: rgba(255, 255, 255, 0.65);
+    font-size: 15px;
+    text-shadow: 1px 1px 2px #000;
+    pointer-events: none;
+  }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
   .status.error { color: #c00; }
   .button-area {
     text-align: center;
     margin: 15px 0;
+  }
+  #adjustPanel {
+    display: none;
+    margin: 10px 0;
+    padding: 10px;
+    background: #fafafa;
+    border: 1px solid #ddd;
+    border-radius: 6px;
   }
 </style>
 </head>
@@ -135,11 +155,20 @@
 
   <div class="button-area">
     <button class="btn" onclick="loadAndGenerate()">生成する</button>
+    <button class="btn" id="adjustModeBtn" onclick="toggleAdjustMode()">画像調整モード: OFF</button>
     <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像を保存（PNG）</button>
   </div>
 
+  <div id="adjustPanel">
+    <div>選択中の画像をドラッグで移動、スライダーで拡大縮小</div>
+    拡大率 <input type="range" id="zoomSlider" min="50" max="200" value="100" oninput="onZoom(this.value)">
+    <span id="zoomVal">100%</span>
+    <button onclick="resetSelected()">選択をリセット</button>
+    <button onclick="resetAll()">全リセット</button>
+  </div>
+
   <p class="note">
-    ※ usage.html と同じ方法で ridelines.csv を読み込みます。
+    ※ 画像調整モードでカード画像をドラッグ・拡大縮小できます。
   </p>
 </div>
 
@@ -152,9 +181,14 @@ let rideMap = {};
 let headers = [];
 let rideLoaded = false;
 let bgLoaded = false;
+let adjustMode = false;
+let imageAdj = [];
+let selectedIdx = null;
+let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/14 23:54';
 
 const positions = [
   { top: 171, left: 97 },
@@ -168,11 +202,7 @@ const positions = [
 ];
 
 function normKey(s) {
-  return String(s || '')
-    .normalize('NFKC')
-    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
-    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
-    .replace(/\s+/g, '');
+  return String(s || '').normalize('NFKC').replace(/\s+/g, '');
 }
 
 function getImageUrl(cardNo) {
@@ -193,16 +223,10 @@ function buildRideMap(data) {
     const full = (row['正式名称'] || '').trim();
     const cardNo = (row['カード番号'] || '').trim();
     if (!full && !cardNo) return;
-
-    if (full) {
-      rideMap[normKey(full)] = cardNo;
-    }
-
+    if (full) rideMap[normKey(full)] = cardNo;
     for (let i = 1; i <= 4; i++) {
       const abbr = (row[`略称${i}`] || '').trim();
-      if (abbr) {
-        rideMap[normKey(abbr)] = cardNo;
-      }
+      if (abbr) rideMap[normKey(abbr)] = cardNo;
     }
   });
 }
@@ -213,7 +237,6 @@ async function loadRideLines() {
     const res = await fetch(RIDELINES_URL);
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const text = await res.text();
-
     Papa.parse(text, {
       header: true,
       skipEmptyLines: true,
@@ -223,17 +246,11 @@ async function loadRideLines() {
         rideLoaded = count > 0;
         statusEl.textContent = `ridelines.csv 読み込み完了（${count}件）`;
         statusEl.className = rideLoaded ? 'status' : 'status error';
-        if (!rideLoaded) console.warn('rideMap is empty', result.data);
-      },
-      error: (err) => {
-        statusEl.textContent = 'パースエラー: ' + err.message;
-        statusEl.className = 'status error';
       }
     });
   } catch (e) {
     statusEl.textContent = 'ridelines.csv の読み込みに失敗しました: ' + e.message;
     statusEl.className = 'status error';
-    console.error(e);
   }
 }
 
@@ -241,7 +258,6 @@ function loadBackground() {
   const statusEl = document.getElementById('bgStatus');
   const board = document.getElementById('board');
   board.style.backgroundImage = `url(${BG_URL})`;
-  
   const img = new Image();
   img.onload = () => {
     bgLoaded = true;
@@ -290,6 +306,12 @@ function loadAndGenerate() {
 
   const board = document.getElementById('board');
   board.innerHTML = '';
+  imageAdj = top8.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
+
+  const timestamp = document.createElement('div');
+  timestamp.className = 'timestamp';
+  timestamp.textContent = GROK_GENERATED_AT;
+  board.appendChild(timestamp);
 
   top8.forEach((row, i) => {
     if (i >= positions.length) return;
@@ -303,9 +325,11 @@ function loadAndGenerate() {
     entry.className = 'entry';
     entry.style.top = positions[i].top + 'px';
     entry.style.left = positions[i].left + 'px';
+    entry.dataset.index = i;
 
     const wrap = document.createElement('div');
     wrap.className = 'deck-img-wrap';
+    wrap.dataset.index = i;
 
     const img = document.createElement('img');
     img.className = 'deck-img';
@@ -325,6 +349,77 @@ function loadAndGenerate() {
   });
 
   document.getElementById('downloadBtn').style.display = 'inline-block';
+  setupDrag();
+}
+
+function toggleAdjustMode() {
+  adjustMode = !adjustMode;
+  const btn = document.getElementById('adjustModeBtn');
+  btn.textContent = `画像調整モード: ${adjustMode ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', adjustMode);
+  document.getElementById('adjustPanel').style.display = adjustMode ? 'block' : 'none';
+}
+
+function setupDrag() {
+  const board = document.getElementById('board');
+  board.querySelectorAll('.deck-img-wrap').forEach(wrap => {
+    wrap.addEventListener('pointerdown', (e) => {
+      if (!adjustMode) return;
+      const idx = parseInt(wrap.dataset.index);
+      selectedIdx = idx;
+      const adj = imageAdj[idx];
+      dragging = { index: idx, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
+      wrap.setPointerCapture(e.pointerId);
+      updateZoomSlider();
+      e.preventDefault();
+    });
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const adj = imageAdj[dragging.index];
+    adj.dx = dragging.startDx + (e.clientX - dragging.startX);
+    adj.dy = dragging.startDy + (e.clientY - dragging.startY);
+    applyAdj(dragging.index);
+  });
+
+  window.addEventListener('pointerup', () => { dragging = null; });
+}
+
+function applyAdj(idx) {
+  const wrap = document.querySelector(`.deck-img-wrap[data-index="${idx}"]`);
+  if (!wrap) return;
+  const adj = imageAdj[idx];
+  wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
+}
+
+function onZoom(val) {
+  if (selectedIdx === null) return;
+  imageAdj[selectedIdx].zoom = val / 100;
+  document.getElementById('zoomVal').textContent = val + '%';
+  applyAdj(selectedIdx);
+}
+
+function updateZoomSlider() {
+  if (selectedIdx === null) return;
+  const z = Math.round(imageAdj[selectedIdx].zoom * 100);
+  document.getElementById('zoomSlider').value = z;
+  document.getElementById('zoomVal').textContent = z + '%';
+}
+
+function resetSelected() {
+  if (selectedIdx === null) return;
+  imageAdj[selectedIdx] = { dx: 0, dy: 0, zoom: 1 };
+  applyAdj(selectedIdx);
+  updateZoomSlider();
+}
+
+function resetAll() {
+  imageAdj.forEach((_, i) => {
+    imageAdj[i] = { dx: 0, dy: 0, zoom: 1 };
+    applyAdj(i);
+  });
+  selectedIdx = null;
 }
 
 async function downloadImage() {
@@ -343,7 +438,7 @@ async function downloadImage() {
     link.href = canvas.toDataURL('image/png');
     link.click();
   } catch (e) {
-    alert('画像保存に失敗しました。スクリーンショットを撮ってください。\n' + e.message);
+    alert('画像保存に失敗しました。\n' + e.message);
   }
 }
 
