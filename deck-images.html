@@ -40,7 +40,13 @@
     margin: 5px;
   }
   .btn:hover { background: #555; }
-  .btn-download { background: #d4af37; color: #000; font-weight: bold; }
+  .btn-download {
+    background: #d4af37;
+    color: #000;
+    font-weight: bold;
+    font-size: 18px;
+    padding: 14px 32px;
+  }
   .btn-download:hover { background: #e6c15a; }
 
   #board {
@@ -58,33 +64,59 @@
   .entry {
     position: absolute;
     display: flex;
-    align-items: center;
+    align-items: stretch;
     color: white;
-    width: 480px;
-    height: 90px;
+    width: 500px;
+    height: 100px;
+    overflow: hidden;
+  }
+  .deck-img-wrap {
+    position: relative;
+    width: 140px;
+    height: 100%;
+    flex-shrink: 0;
+    overflow: hidden;
   }
   .deck-img {
-    width: 80px;
-    height: 80px;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
-    margin-right: 10px;
-    flex-shrink: 0;
+    object-position: left center;
+    display: block;
+  }
+  .deck-img-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 60px;
+    height: 100%;
+    background: linear-gradient(to right, transparent, #000);
+    pointer-events: none;
   }
   .info {
     flex: 1;
+    padding: 12px 12px 12px 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
   }
   .code {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: bold;
     letter-spacing: 1px;
   }
   .name {
     font-size: 16px;
-    margin-top: 2px;
+    margin-top: 4px;
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
   .status.error { color: #c00; }
+  .button-area {
+    text-align: center;
+    margin: 15px 0;
+  }
 </style>
 </head>
 <body>
@@ -92,24 +124,20 @@
 <h1>FINAL決勝進出者 画像作成ツール</h1>
 
 <div class="controls">
-  <label>タイトル（必要なら上書き）</label>
-  <input type="text" id="titleInput" value="FINAL決勝進出者">
-
-  <label>フッターテキスト（必要なら上書き）</label>
-  <input type="text" id="footerInput" value="EXPVGCS Masters FINAL in 2026.04.04">
-
   <label>トナメル結果CSV</label>
   <input type="file" id="resultsFile" accept=".csv">
 
   <p id="rideStatus" class="status">ridelines.csv を読み込み中...</p>
   <p id="bgStatus" class="status">背景画像を読み込み中...</p>
 
-  <button class="btn" onclick="loadAndGenerate()">生成する</button>
-  <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像をダウンロード（PNG）</button>
+  <div class="button-area">
+    <button class="btn" onclick="loadAndGenerate()">生成する</button>
+    <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像を保存（PNG）</button>
+  </div>
 
   <p class="note">
     ※ 背景画像と ridelines.csv は自動で読み込みます。<br>
-    ※ トナメルCSVの「プレイヤーネーム」「使用されるデッキのG3」「使用されるデッキのデッキログ」「順位」を自動認識します。<br>
+    ※ カード画像は黒枠の左・上・下にぴったり配置し、右側はグラデーションで黒に馴染ませます。<br>
     ※ 順位文字は生成しません（背景のものを使用）。
   </p>
 </div>
@@ -127,16 +155,16 @@ let bgLoaded = false;
 const BG_URL = 'https://gorzmonst.github.io/experimentvgcs/expvgcs_background2.png';
 const RIDELINES_URL = 'https://gorzmonst.github.io/experimentvgcs/ridelines.csv';
 
-// 黒バーの位置（必要に応じて微調整）
+// 黒枠のおおよその位置（必要に応じて微調整）
 const positions = [
-  { top: 110, left: 40 },   // 1st
-  { top: 110, left: 680 },  // 2nd
-  { top: 230, left: 40 },   // 3rd
-  { top: 230, left: 680 },  // 4th
-  { top: 350, left: 40 },   // 5th
-  { top: 350, left: 680 },  // 6th
-  { top: 470, left: 40 },   // 7th
-  { top: 470, left: 680 },  // 8th
+  { top: 105, left: 35 },   // 1st
+  { top: 105, left: 665 },  // 2nd
+  { top: 225, left: 35 },   // 3rd
+  { top: 225, left: 665 },  // 4th
+  { top: 345, left: 35 },   // 5th
+  { top: 345, left: 665 },  // 6th
+  { top: 465, left: 35 },   // 7th
+  { top: 465, left: 665 },  // 8th
 ];
 
 function parseCSV(text) {
@@ -278,17 +306,22 @@ function loadAndGenerate() {
     entry.style.top = positions[i].top + 'px';
     entry.style.left = positions[i].left + 'px';
 
+    const wrap = document.createElement('div');
+    wrap.className = 'deck-img-wrap';
+
     const img = document.createElement('img');
     img.className = 'deck-img';
     img.crossOrigin = 'anonymous';
     img.src = imgUrl || '';
     img.onerror = function() { this.style.display = 'none'; };
 
+    wrap.appendChild(img);
+
     const info = document.createElement('div');
     info.className = 'info';
     info.innerHTML = `<div class="code">${code}</div><div class="name">${name}選手</div>`;
 
-    entry.appendChild(img);
+    entry.appendChild(wrap);
     entry.appendChild(info);
     board.appendChild(entry);
   });
@@ -310,11 +343,10 @@ async function downloadImage() {
     link.href = canvas.toDataURL('image/png');
     link.click();
   } catch (e) {
-    alert('画像生成に失敗しました。スクリーンショットを撮ってください。\n' + e.message);
+    alert('画像保存に失敗しました。スクリーンショットを撮ってください。\n' + e.message);
   }
 }
 
-// 起動時に両方読み込む
 loadRideLines();
 loadBackground();
 </script>
