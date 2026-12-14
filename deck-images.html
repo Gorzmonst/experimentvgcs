@@ -22,7 +22,7 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
   .controls label { display: block; margin: 10px 0 5px; font-weight: bold; }
-  .controls input[type="text"], .controls input[type="file"] {
+  .controls input[type="file"] {
     width: 100%;
     padding: 8px;
     margin-bottom: 10px;
@@ -50,8 +50,8 @@
   .btn-download:hover { background: #e6c15a; }
 
   #board {
-    width: 1200px;
-    height: 675px;
+    width: 1920px;
+    height: 1080px;
     margin: 20px auto;
     position: relative;
     background-size: cover;
@@ -60,19 +60,21 @@
     border-radius: 4px;
     overflow: hidden;
     box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    transform: scale(0.45);
+    transform-origin: top center;
   }
   .entry {
     position: absolute;
     display: flex;
     align-items: stretch;
     color: white;
-    width: 500px;
-    height: 100px;
+    width: 820px;
+    height: 180px;
     overflow: hidden;
   }
   .deck-img-wrap {
     position: relative;
-    width: 140px;
+    width: 240px;
     height: 100%;
     flex-shrink: 0;
     overflow: hidden;
@@ -89,26 +91,26 @@
     position: absolute;
     top: 0;
     right: 0;
-    width: 60px;
+    width: 110px;
     height: 100%;
     background: linear-gradient(to right, transparent, #000);
     pointer-events: none;
   }
   .info {
     flex: 1;
-    padding: 12px 12px 12px 8px;
+    padding: 24px 20px 24px 16px;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
   .code {
-    font-size: 22px;
+    font-size: 38px;
     font-weight: bold;
     letter-spacing: 1px;
   }
   .name {
-    font-size: 16px;
-    margin-top: 4px;
+    font-size: 28px;
+    margin-top: 8px;
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
@@ -136,9 +138,8 @@
   </div>
 
   <p class="note">
-    ※ 背景画像と ridelines.csv は自動で読み込みます。<br>
-    ※ カード画像は黒枠の左・上・下にぴったり配置し、右側はグラデーションで黒に馴染ませます。<br>
-    ※ 順位文字は生成しません（背景のものを使用）。
+    ※ 背景は 1920×1080。<br>
+    ※ カード画像は黒枠の左・上・下にぴったり、右側はグラデーション。
   </p>
 </div>
 
@@ -155,16 +156,16 @@ let bgLoaded = false;
 const BG_URL = 'https://gorzmonst.github.io/experimentvgcs/expvgcs_background2.png';
 const RIDELINES_URL = 'https://gorzmonst.github.io/experimentvgcs/ridelines.csv';
 
-// 黒枠のおおよその位置（必要に応じて微調整）
+// ユーザー指定座標（1920x1080）
 const positions = [
-  { top: 105, left: 35 },   // 1st
-  { top: 105, left: 665 },  // 2nd
-  { top: 225, left: 35 },   // 3rd
-  { top: 225, left: 665 },  // 4th
-  { top: 345, left: 35 },   // 5th
-  { top: 345, left: 665 },  // 6th
-  { top: 465, left: 35 },   // 7th
-  { top: 465, left: 665 },  // 8th
+  { top: 171, left: 97 },    // 1st
+  { top: 171, left: 1026 },  // 2nd
+  { top: 387, left: 97 },    // 3rd
+  { top: 387, left: 1026 },  // 4th
+  { top: 605, left: 97 },    // 5th
+  { top: 605, left: 1026 },  // 6th
+  { top: 821, left: 97 },    // 7th
+  { top: 821, left: 1026 },  // 8th
 ];
 
 function parseCSV(text) {
@@ -333,10 +334,12 @@ async function downloadImage() {
   const board = document.getElementById('board');
   try {
     const canvas = await html2canvas(board, {
-      scale: 2,
+      scale: 1,
       useCORS: true,
       backgroundColor: null,
-      logging: false
+      logging: false,
+      width: 1920,
+      height: 1080
     });
     const link = document.createElement('a');
     link.download = 'final_top8.png';
