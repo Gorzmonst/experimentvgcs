@@ -119,30 +119,34 @@
     flex-direction: column;
     justify-content: center;
   }
-.code {
-  font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
-  font-size: 56px;
-  font-weight: bold;
-  letter-spacing: 1px;
-  -webkit-text-stroke: 0.5px #000;
-  text-shadow: 
-    0.5px 0.5px 0 #000,
-   -0.5px -0.5px 0 #000,
-    0.5px -0.5px 0 #000,
-   -0.5px 0.5px 0 #000;
-}
-.name {
-  font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
-  font-size: 38px;
-  font-weight: bold;
-  margin-top: 8px;
-  -webkit-text-stroke: 0.5px #000;
-  text-shadow: 
-    0.5px 0.5px 0 #000,
-   -0.5px -0.5px 0 #000,
-    0.5px -0.5px 0 #000,
-   -0.5px 0.5px 0 #000;
-}
+  .code {
+    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
+    font-size: 58px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    -webkit-text-stroke: 0.3px #000;
+    text-shadow: 
+      0.3px 0.3px 0 #000,
+     -0.3px -0.3px 0 #000,
+      0.3px -0.3px 0 #000,
+     -0.3px 0.3px 0 #000;
+  }
+  .name {
+    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
+    font-size: 46px;
+    font-weight: bold;
+    margin-top: 6px;
+    -webkit-text-stroke: 0.3px #000;
+    text-shadow: 
+      0.3px 0.3px 0 #000,
+     -0.3px -0.3px 0 #000,
+      0.3px -0.3px 0 #000,
+     -0.3px 0.3px 0 #000;
+  }
+  .name .senshu {
+    font-size: 32px;
+    font-weight: bold;
+  }
   .timestamp {
     position: absolute;
     bottom: 12px;
@@ -197,7 +201,7 @@
   </div>
 
   <p class="note">
-    ※ デッキログコードは国家色で縁取りされます。
+    ※ デッキログコードは国家色で縁取りされます。名前と「選手」はサイズが異なります。
   </p>
 </div>
 
@@ -223,7 +227,7 @@ let dragging = null;
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:33';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:44';
 
 const positions = [
   { top: 172, left: 97 },
@@ -432,8 +436,8 @@ function loadAndGenerate() {
     const info = document.createElement('div');
     info.className = 'info';
     info.innerHTML = `
-      <div class="code" style="-webkit-text-stroke: 2px ${borderColor}; text-shadow: 1px 1px 0 ${borderColor}, -1px -1px 0 ${borderColor}, 1px -1px 0 ${borderColor}, -1px 1px 0 ${borderColor};">${code}</div>
-      <div class="name">${name}選手</div>
+      <div class="code" style="-webkit-text-stroke: 0.3px ${borderColor}; text-shadow: 0.3px 0.3px 0 ${borderColor}, -0.3px -0.3px 0 ${borderColor}, 0.3px -0.3px 0 ${borderColor}, -0.3px 0.3px 0 ${borderColor};">${code}</div>
+      <div class="name">${name}<span class="senshu">選手</span></div>
     `;
 
     entry.appendChild(clip);
