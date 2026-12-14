@@ -120,18 +120,18 @@
     justify-content: center;
     position: relative;
   }
-.code-wrap {
-  position: absolute;
-  top: 10x;
-  left: 12px;
-  cursor: move;
-}
-.name-wrap {
-  position: absolute;
-  top: 70px;
-  left: 12px;
-  cursor: move;
-}
+  .code-wrap {
+    position: absolute;
+    top: 8px;
+    left: 12px;
+    cursor: move;
+  }
+  .name-wrap {
+    position: absolute;
+    top: 68px;
+    left: 12px;
+    cursor: move;
+  }
   .code {
     font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
     font-size: 56px;
@@ -208,6 +208,7 @@
     <div>画像（同じカードのみ同期）／デッキログ（全同期）／名前（個別）をドラッグ・拡大縮小</div>
     拡大率 <input type="range" id="zoomSlider" min="50" max="250" value="100" oninput="onZoom(this.value)">
     <span id="zoomVal">100%</span>
+    <button onclick="resetSelected()">選択をリセット</button>
     <button onclick="resetAll()">全リセット</button>
   </div>
 
@@ -231,18 +232,17 @@ let nationLoaded = false;
 let bgLoaded = false;
 let adjustMode = false;
 
-// 調整データ
-let imageAdj = {}; // deckKey -> {dx, dy, zoom}
-let codeAdj = { dx: 0, dy: 0, zoom: 1 }; // 全同期
-let nameAdj = []; // 個別 [{dx, dy, zoom}, ...]
+let imageAdj = {};
+let codeAdj = { dx: 0, dy: 0, zoom: 1 };
+let nameAdj = [];
 let entryDecks = [];
-let selected = null; // {type, key or index}
+let selected = null;
 let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:03';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:12';
 
 const positions = [
   { top: 172, left: 97 },
@@ -524,19 +524,16 @@ function setupDrag() {
 }
 
 function applyAll() {
-  // 画像（同じデッキ同期）
   document.querySelectorAll('.deck-img-wrap').forEach(wrap => {
     const deck = wrap.dataset.deck;
     const adj = imageAdj[deck] || { dx: 0, dy: 0, zoom: 1 };
     wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
     wrap.style.transformOrigin = 'center center';
   });
-  // デッキログ（全同期）
   document.querySelectorAll('.code-wrap').forEach(wrap => {
     wrap.style.transform = `translate(${codeAdj.dx}px, ${codeAdj.dy}px) scale(${codeAdj.zoom})`;
     wrap.style.transformOrigin = 'left center';
   });
-  // 名前（個別）
   document.querySelectorAll('.name-wrap').forEach(wrap => {
     const idx = parseInt(wrap.dataset.index);
     const adj = nameAdj[idx] || { dx: 0, dy: 0, zoom: 1 };
@@ -566,6 +563,19 @@ function updateZoomSlider() {
   const z = Math.round(adj.zoom * 100);
   document.getElementById('zoomSlider').value = z;
   document.getElementById('zoomVal').textContent = z + '%';
+}
+
+function resetSelected() {
+  if (!selected) return alert('リセットする項目を選択してください');
+  if (selected.type === 'image') {
+    imageAdj[selected.key] = { dx: 0, dy: 0, zoom: 1 };
+  } else if (selected.type === 'code') {
+    codeAdj = { dx: 0, dy: 0, zoom: 1 };
+  } else if (selected.type === 'name') {
+    nameAdj[selected.index] = { dx: 0, dy: 0, zoom: 1 };
+  }
+  applyAll();
+  updateZoomSlider();
 }
 
 function resetAll() {
