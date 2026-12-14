@@ -180,7 +180,7 @@
   </div>
 
   <p class="note">
-    ※ 画像自体は切り抜かず、黒枠と重なった部分だけ表示されます。
+    ※ 同じカード画像は移動・拡大が同期されます。
   </p>
 </div>
 
@@ -196,13 +196,14 @@ let headers = [];
 let rideLoaded = false;
 let bgLoaded = false;
 let adjustMode = false;
-let imageAdj = [];
-let selectedIdx = null;
+let imageAdj = {}; // deckKey -> { dx, dy, zoom }
+let entryDecks = []; // index -> deckKey
+let selectedDeck = null;
 let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:14';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:17';
 
 const positions = [
   { top: 172, left: 97 },
@@ -332,7 +333,8 @@ function loadAndGenerate() {
 
   const board = document.getElementById('board');
   board.innerHTML = '';
-  imageAdj = top8.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
+  imageAdj = {};
+  entryDecks = [];
 
   const timestamp = document.createElement('div');
   timestamp.className = 'timestamp';
@@ -344,8 +346,14 @@ function loadAndGenerate() {
     const name = row[nameKey] || '';
     const deckName = (row[deckKey] || '').trim();
     const code = row[codeKey] || '';
-    const cardNo = rideMap[normKey(deckName)] || '';
+    const deckNorm = normKey(deckName);
+    const cardNo = rideMap[deckNorm] || '';
     const imgUrl = getImageUrl(cardNo);
+
+    entryDecks[i] = deckNorm;
+    if (!imageAdj[deckNorm]) {
+      imageAdj[deckNorm] = { dx: 0, dy: 0, zoom: 1 };
+    }
 
     const entry = document.createElement('div');
     entry.className = 'entry';
@@ -358,6 +366,7 @@ function loadAndGenerate() {
     const wrap = document.createElement('div');
     wrap.className = 'deck-img-wrap';
     wrap.dataset.index = i;
+    wrap.dataset.deck = deckNorm;
 
     const img = document.createElement('img');
     img.className = 'deck-img';
@@ -392,10 +401,10 @@ function setupDrag() {
   board.querySelectorAll('.deck-img-wrap').forEach(wrap => {
     wrap.addEventListener('pointerdown', (e) => {
       if (!adjustMode) return;
-      const idx = parseInt(wrap.dataset.index);
-      selectedIdx = idx;
-      const adj = imageAdj[idx];
-      dragging = { index: idx, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
+      const deck = wrap.dataset.deck;
+      selectedDeck = deck;
+      const adj = imageAdj[deck];
+      dragging = { deck, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
       wrap.setPointerCapture(e.pointerId);
       updateZoomSlider();
       e.preventDefault();
@@ -404,51 +413,51 @@ function setupDrag() {
 
   window.addEventListener('pointermove', (e) => {
     if (!dragging) return;
-    const adj = imageAdj[dragging.index];
+    const adj = imageAdj[dragging.deck];
     const scale = 0.45;
     adj.dx = dragging.startDx + (e.clientX - dragging.startX) / scale;
     adj.dy = dragging.startDy + (e.clientY - dragging.startY) / scale;
-    applyAdj(dragging.index);
+    applyAdjForDeck(dragging.deck);
   });
 
   window.addEventListener('pointerup', () => { dragging = null; });
 }
 
-function applyAdj(idx) {
-  const wrap = document.querySelector(`.deck-img-wrap[data-index="${idx}"]`);
-  if (!wrap) return;
-  const adj = imageAdj[idx];
-  wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
-  wrap.style.transformOrigin = 'center center';
+function applyAdjForDeck(deck) {
+  document.querySelectorAll(`.deck-img-wrap[data-deck="${deck}"]`).forEach(wrap => {
+    const adj = imageAdj[deck];
+    wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
+    wrap.style.transformOrigin = 'center center';
+  });
 }
 
 function onZoom(val) {
-  if (selectedIdx === null) return;
-  imageAdj[selectedIdx].zoom = val / 100;
+  if (!selectedDeck) return;
+  imageAdj[selectedDeck].zoom = val / 100;
   document.getElementById('zoomVal').textContent = val + '%';
-  applyAdj(selectedIdx);
+  applyAdjForDeck(selectedDeck);
 }
 
 function updateZoomSlider() {
-  if (selectedIdx === null) return;
-  const z = Math.round(imageAdj[selectedIdx].zoom * 100);
+  if (!selectedDeck) return;
+  const z = Math.round(imageAdj[selectedDeck].zoom * 100);
   document.getElementById('zoomSlider').value = z;
   document.getElementById('zoomVal').textContent = z + '%';
 }
 
 function resetSelected() {
-  if (selectedIdx === null) return;
-  imageAdj[selectedIdx] = { dx: 0, dy: 0, zoom: 1 };
-  applyAdj(selectedIdx);
+  if (!selectedDeck) return;
+  imageAdj[selectedDeck] = { dx: 0, dy: 0, zoom: 1 };
+  applyAdjForDeck(selectedDeck);
   updateZoomSlider();
 }
 
 function resetAll() {
-  imageAdj.forEach((_, i) => {
-    imageAdj[i] = { dx: 0, dy: 0, zoom: 1 };
-    applyAdj(i);
+  Object.keys(imageAdj).forEach(deck => {
+    imageAdj[deck] = { dx: 0, dy: 0, zoom: 1 };
+    applyAdjForDeck(deck);
   });
-  selectedIdx = null;
+  selectedDeck = null;
 }
 
 async function downloadImage() {
