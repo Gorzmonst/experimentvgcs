@@ -75,7 +75,7 @@
     align-items: stretch;
     color: white;
     width: 800px;
-    height: 155px;
+    height: 170px;
     z-index: 10;
   }
   .deck-img-clip {
@@ -94,10 +94,9 @@
     cursor: move;
   }
   .deck-img {
-    width: 100%;
+    width: auto;
     height: 100%;
-    object-fit: cover;
-    object-position: left center;
+    max-width: none;
     display: block;
     pointer-events: none;
   }
@@ -174,14 +173,14 @@
 
   <div id="adjustPanel">
     <div>枠の中で画像をドラッグして移動、スライダーで拡大（顔を大きく見せる用）</div>
-    拡大率 <input type="range" id="zoomSlider" min="100" max="250" value="100" oninput="onZoom(this.value)">
+    拡大率 <input type="range" id="zoomSlider" min="50" max="250" value="100" oninput="onZoom(this.value)">
     <span id="zoomVal">100%</span>
     <button onclick="resetSelected()">選択をリセット</button>
     <button onclick="resetAll()">全リセット</button>
   </div>
 
   <p class="note">
-    ※ グラデーションは枠に固定。画像だけを枠内で動かせます。
+    ※ 画像自体は切り抜かず、黒枠と重なった部分だけ表示されます。
   </p>
 </div>
 
@@ -203,7 +202,7 @@ let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:10';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:14';
 
 const positions = [
   { top: 172, left: 97 },
