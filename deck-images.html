@@ -52,18 +52,14 @@
   }
   .btn-download:hover { background: #e6c15a; }
 
-  #preview-wrapper {
-    width: 100%;
-    max-width: 960px;
-    margin: 20px auto;
-    text-align: center;
-  }
   #board {
     width: 100%;
-    height: auto;
     max-width: 960px;
-    border-radius: 4px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+    height: auto;
+    display: block;
+    border: 1px solid #ccc;
+    background: #10162b;
+    margin: 20px auto;
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
@@ -97,6 +93,7 @@
   <div class="button-area">
     <button class="btn" onclick="loadAndGenerate()">生成する</button>
     <button class="btn" id="adjustModeBtn" onclick="toggleAdjustMode()">画像調整モード: OFF</button>
+    <button class="btn btn-download" onclick="downloadImage()">画像を保存（PNG）</button>
   </div>
 
   <div id="adjustPanel">
@@ -108,13 +105,11 @@
   </div>
 
   <p class="note">
-    ※ プレビューを右クリック → 「画像として保存」で保存できます。
+    ※ usage.html と同じCanvas表示方法です。右クリックで保存できるはずです。
   </p>
 </div>
 
-<div id="preview-wrapper">
-  <canvas id="board" width="1920" height="1080"></canvas>
-</div>
+<canvas id="board" width="1920" height="1080"></canvas>
 
 <script>
 let resultsData = [];
@@ -137,7 +132,7 @@ let dragging = null;
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:26';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 01:29';
 
 const positions = [
   { top: 172, left: 97 },
@@ -425,6 +420,14 @@ function resetAll() {
   nameAdj = nameAdj.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
   render();
   selected = null;
+}
+
+function downloadImage() {
+  const canvas = document.getElementById('board');
+  const link = document.createElement('a');
+  link.download = 'final_top8.png';
+  link.href = canvas.toDataURL('image/png');
+  link.click();
 }
 
 document.getElementById('board').addEventListener('pointerdown', (e) => {
