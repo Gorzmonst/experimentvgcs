@@ -23,7 +23,7 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
   .controls label { display: block; margin: 10px 0 5px; font-weight: bold; }
-  .controls input[type="file"] {
+  .controls input[type="file"], .controls input[type="range"] {
     width: 100%;
     padding: 8px;
     margin-bottom: 10px;
@@ -41,6 +41,7 @@
     margin: 5px;
   }
   .btn:hover { background: #555; }
+  .btn.active { background: #e74c3c; }
   .btn-download {
     background: #d4af37;
     color: #000;
@@ -50,19 +51,23 @@
   }
   .btn-download:hover { background: #e6c15a; }
 
+  #board-wrapper {
+    width: 864px;
+    height: 486px;
+    margin: 20px auto;
+    overflow: hidden;
+    border-radius: 4px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
   #board {
     width: 1920px;
     height: 1080px;
-    margin: 20px auto;
     position: relative;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    border-radius: 4px;
-    overflow: hidden;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
     transform: scale(0.45);
-    transform-origin: top center;
+    transform-origin: top left;
   }
   .entry {
     position: absolute;
@@ -80,6 +85,7 @@
     height: 100%;
     flex-shrink: 0;
     overflow: hidden;
+    cursor: move;
   }
   .deck-img {
     width: 100%;
@@ -87,6 +93,7 @@
     object-fit: cover;
     object-position: left center;
     display: block;
+    pointer-events: none;
   }
   .deck-img-wrap::after {
     content: '';
@@ -131,6 +138,14 @@
     text-align: center;
     margin: 15px 0;
   }
+  #adjustPanel {
+    display: none;
+    margin: 10px 0;
+    padding: 10px;
+    background: #fafafa;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+  }
 </style>
 </head>
 <body>
@@ -146,15 +161,26 @@
 
   <div class="button-area">
     <button class="btn" onclick="loadAndGenerate()">生成する</button>
+    <button class="btn" id="adjustModeBtn" onclick="toggleAdjustMode()">画像調整モード: OFF</button>
     <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像を保存（PNG）</button>
   </div>
 
+  <div id="adjustPanel">
+    <div>選択中の画像をドラッグで移動、スライダーで拡大縮小</div>
+    拡大率 <input type="range" id="zoomSlider" min="50" max="200" value="100" oninput="onZoom(this.value)">
+    <span id="zoomVal">100%</span>
+    <button onclick="resetSelected()">選択をリセット</button>
+    <button onclick="resetAll()">全リセット</button>
+  </div>
+
   <p class="note">
-    ※ usage.html と同じ画像読み込み方式を使用しています。
+    ※ 同じデッキでもそれぞれ画像が表示されます。
   </p>
 </div>
 
-<div id="board"></div>
+<div id="board-wrapper">
+  <div id="board"></div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script>
@@ -163,21 +189,24 @@ let rideMap = {};
 let headers = [];
 let rideLoaded = false;
 let bgLoaded = false;
-const imgCache = {};
+let adjustMode = false;
+let imageAdj = [];
+let selectedIdx = null;
+let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/14 23:57';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:03';
 
 const positions = [
-  { top: 171, left: 97 },
-  { top: 171, left: 1026 },
-  { top: 387, left: 97 },
-  { top: 387, left: 1026 },
-  { top: 605, left: 97 },
-  { top: 605, left: 1026 },
-  { top: 821, left: 97 },
-  { top: 821, left: 1026 },
+  { top: 172, left: 97 },
+  { top: 172, left: 1026 },
+  { top: 388, left: 97 },
+  { top: 388, left: 1026 },
+  { top: 606, left: 97 },
+  { top: 606, left: 1026 },
+  { top: 822, left: 97 },
+  { top: 822, left: 1026 },
 ];
 
 function normKey(s) {
@@ -198,26 +227,14 @@ function getImageUrl(cardNo) {
 
 function loadCardImage(url, imgElement) {
   if (!url) return;
-  if (imgCache[url]) {
-    if (imgCache[url].ok) imgElement.src = url;
-    return;
-  }
-  imgCache[url] = { ok: false, failed: false };
-
   const tryLoad = (useCors) => {
     const img = new Image();
     if (useCors) img.crossOrigin = 'anonymous';
     img.onload = () => {
-      imgCache[url].ok = true;
       imgElement.src = url;
     };
     img.onerror = () => {
-      if (useCors) {
-        tryLoad(false);
-      } else {
-        imgCache[url].failed = true;
-        console.warn('画像読み込み失敗:', url);
-      }
+      if (useCors) tryLoad(false);
     };
     img.src = url;
   };
@@ -313,6 +330,7 @@ function loadAndGenerate() {
 
   const board = document.getElementById('board');
   board.innerHTML = '';
+  imageAdj = top8.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
 
   const timestamp = document.createElement('div');
   timestamp.className = 'timestamp';
@@ -334,14 +352,13 @@ function loadAndGenerate() {
 
     const wrap = document.createElement('div');
     wrap.className = 'deck-img-wrap';
+    wrap.dataset.index = i;
 
     const img = document.createElement('img');
     img.className = 'deck-img';
     wrap.appendChild(img);
 
-    if (imgUrl) {
-      loadCardImage(imgUrl, img);
-    }
+    if (imgUrl) loadCardImage(imgUrl, img);
 
     const info = document.createElement('div');
     info.className = 'info';
@@ -353,10 +370,85 @@ function loadAndGenerate() {
   });
 
   document.getElementById('downloadBtn').style.display = 'inline-block';
+  setupDrag();
+}
+
+function toggleAdjustMode() {
+  adjustMode = !adjustMode;
+  const btn = document.getElementById('adjustModeBtn');
+  btn.textContent = `画像調整モード: ${adjustMode ? 'ON' : 'OFF'}`;
+  btn.classList.toggle('active', adjustMode);
+  document.getElementById('adjustPanel').style.display = adjustMode ? 'block' : 'none';
+}
+
+function setupDrag() {
+  const board = document.getElementById('board');
+  board.querySelectorAll('.deck-img-wrap').forEach(wrap => {
+    wrap.addEventListener('pointerdown', (e) => {
+      if (!adjustMode) return;
+      const idx = parseInt(wrap.dataset.index);
+      selectedIdx = idx;
+      const adj = imageAdj[idx];
+      dragging = { index: idx, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
+      wrap.setPointerCapture(e.pointerId);
+      updateZoomSlider();
+      e.preventDefault();
+    });
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const adj = imageAdj[dragging.index];
+    const scale = 0.45;
+    adj.dx = dragging.startDx + (e.clientX - dragging.startX) / scale;
+    adj.dy = dragging.startDy + (e.clientY - dragging.startY) / scale;
+    applyAdj(dragging.index);
+  });
+
+  window.addEventListener('pointerup', () => { dragging = null; });
+}
+
+function applyAdj(idx) {
+  const wrap = document.querySelector(`.deck-img-wrap[data-index="${idx}"]`);
+  if (!wrap) return;
+  const adj = imageAdj[idx];
+  wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
+}
+
+function onZoom(val) {
+  if (selectedIdx === null) return;
+  imageAdj[selectedIdx].zoom = val / 100;
+  document.getElementById('zoomVal').textContent = val + '%';
+  applyAdj(selectedIdx);
+}
+
+function updateZoomSlider() {
+  if (selectedIdx === null) return;
+  const z = Math.round(imageAdj[selectedIdx].zoom * 100);
+  document.getElementById('zoomSlider').value = z;
+  document.getElementById('zoomVal').textContent = z + '%';
+}
+
+function resetSelected() {
+  if (selectedIdx === null) return;
+  imageAdj[selectedIdx] = { dx: 0, dy: 0, zoom: 1 };
+  applyAdj(selectedIdx);
+  updateZoomSlider();
+}
+
+function resetAll() {
+  imageAdj.forEach((_, i) => {
+    imageAdj[i] = { dx: 0, dy: 0, zoom: 1 };
+    applyAdj(i);
+  });
+  selectedIdx = null;
 }
 
 async function downloadImage() {
   const board = document.getElementById('board');
+  const originalTransform = board.style.transform;
+  board.style.transform = 'none';
+
   try {
     const canvas = await html2canvas(board, {
       scale: 1,
@@ -372,6 +464,8 @@ async function downloadImage() {
     link.click();
   } catch (e) {
     alert('画像保存に失敗しました。\n' + e.message);
+  } finally {
+    board.style.transform = originalTransform;
   }
 }
 
