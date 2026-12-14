@@ -76,7 +76,6 @@
     color: white;
     width: 800px;
     height: 155px;
-    overflow: hidden;
     z-index: 10;
   }
   .deck-img-wrap {
@@ -84,7 +83,6 @@
     width: 200px;
     height: 100%;
     flex-shrink: 0;
-    overflow: hidden;
     cursor: move;
   }
   .deck-img {
@@ -174,7 +172,7 @@
   </div>
 
   <p class="note">
-    ※ 同じデッキでもそれぞれ画像が表示されます。
+    ※ 調整モードでは画像が枠外に出ても切れません。
   </p>
 </div>
 
@@ -196,7 +194,7 @@ let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:03';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:06';
 
 const positions = [
   { top: 172, left: 97 },
@@ -413,6 +411,7 @@ function applyAdj(idx) {
   if (!wrap) return;
   const adj = imageAdj[idx];
   wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
+  wrap.style.transformOrigin = 'left center';
 }
 
 function onZoom(val) {
