@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FINAL決勝進出者 画像作成ツール</title>
 <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
 <style>
   * { box-sizing: border-box; }
   body {
@@ -119,11 +120,15 @@
     justify-content: center;
   }
   .code {
+    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
     font-size: 34px;
     font-weight: bold;
     letter-spacing: 1px;
+    -webkit-text-stroke: 2px #000;
+    text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
   }
   .name {
+    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
     font-size: 26px;
     margin-top: 6px;
   }
@@ -163,6 +168,7 @@
   <input type="file" id="resultsFile" accept=".csv">
 
   <p id="rideStatus" class="status">ridelines.csv を読み込み中...</p>
+  <p id="nationStatus" class="status">nations.csv を読み込み中...</p>
   <p id="bgStatus" class="status">背景画像を読み込み中...</p>
 
   <div class="button-area">
@@ -180,7 +186,7 @@
   </div>
 
   <p class="note">
-    ※ 同じカード画像は移動・拡大が同期されます。
+    ※ デッキログコードは国家色で縁取りされます。
   </p>
 </div>
 
@@ -192,18 +198,21 @@
 <script>
 let resultsData = [];
 let rideMap = {};
+let nationColorMap = {};
 let headers = [];
 let rideLoaded = false;
+let nationLoaded = false;
 let bgLoaded = false;
 let adjustMode = false;
-let imageAdj = {}; // deckKey -> { dx, dy, zoom }
-let entryDecks = []; // index -> deckKey
+let imageAdj = {};
+let entryDecks = [];
 let selectedDeck = null;
 let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:17';
+const NATIONS_URL = './nations.csv';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:33';
 
 const positions = [
   { top: 172, left: 97 },
@@ -249,11 +258,13 @@ function buildRideMap(data) {
   data.forEach(row => {
     const full = (row['正式名称'] || '').trim();
     const cardNo = (row['カード番号'] || '').trim();
+    const nation = (row['国家'] || '').trim();
     if (!full && !cardNo) return;
-    if (full) rideMap[normKey(full)] = cardNo;
+    const entry = { cardNo, nation };
+    if (full) rideMap[normKey(full)] = entry;
     for (let i = 1; i <= 4; i++) {
       const abbr = (row[`略称${i}`] || '').trim();
-      if (abbr) rideMap[normKey(abbr)] = cardNo;
+      if (abbr) rideMap[normKey(abbr)] = entry;
     }
   });
 }
@@ -277,6 +288,34 @@ async function loadRideLines() {
     });
   } catch (e) {
     statusEl.textContent = 'ridelines.csv の読み込みに失敗しました: ' + e.message;
+    statusEl.className = 'status error';
+  }
+}
+
+async function loadNations() {
+  const statusEl = document.getElementById('nationStatus');
+  try {
+    const res = await fetch(NATIONS_URL);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    Papa.parse(text, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (result) => {
+        nationColorMap = {};
+        result.data.forEach(row => {
+          const nation = (row['国家'] || '').trim().replace(/\s+/g, '');
+          let color = (row['色'] || '').trim();
+          if (color && !color.startsWith('#')) color = '#' + color;
+          if (nation && color) nationColorMap[nation] = color;
+        });
+        nationLoaded = Object.keys(nationColorMap).length > 0;
+        statusEl.textContent = `nations.csv 読み込み完了（${Object.keys(nationColorMap).length}件）`;
+        statusEl.className = nationLoaded ? 'status' : 'status error';
+      }
+    });
+  } catch (e) {
+    statusEl.textContent = 'nations.csv の読み込みに失敗しました';
     statusEl.className = 'status error';
   }
 }
@@ -317,6 +356,7 @@ document.getElementById('resultsFile').addEventListener('change', function(e) {
 
 function loadAndGenerate() {
   if (!rideLoaded) return alert('ridelines.csv がまだ読み込まれていません');
+  if (!nationLoaded) return alert('nations.csv がまだ読み込まれていません');
   if (!bgLoaded) return alert('背景画像がまだ読み込まれていません');
   if (resultsData.length === 0) return alert('トナメルCSVを読み込んでください');
 
@@ -347,8 +387,11 @@ function loadAndGenerate() {
     const deckName = (row[deckKey] || '').trim();
     const code = row[codeKey] || '';
     const deckNorm = normKey(deckName);
-    const cardNo = rideMap[deckNorm] || '';
+    const rideInfo = rideMap[deckNorm] || {};
+    const cardNo = rideInfo.cardNo || '';
+    const nation = (rideInfo.nation || '').trim().replace(/\s+/g, '');
     const imgUrl = getImageUrl(cardNo);
+    const borderColor = nationColorMap[nation] || '#000000';
 
     entryDecks[i] = deckNorm;
     if (!imageAdj[deckNorm]) {
@@ -377,7 +420,10 @@ function loadAndGenerate() {
 
     const info = document.createElement('div');
     info.className = 'info';
-    info.innerHTML = `<div class="code">${code}</div><div class="name">${name}選手</div>`;
+    info.innerHTML = `
+      <div class="code" style="-webkit-text-stroke: 2px ${borderColor}; text-shadow: 1px 1px 0 ${borderColor}, -1px -1px 0 ${borderColor}, 1px -1px 0 ${borderColor}, -1px 1px 0 ${borderColor};">${code}</div>
+      <div class="name">${name}選手</div>
+    `;
 
     entry.appendChild(clip);
     entry.appendChild(info);
@@ -486,6 +532,7 @@ async function downloadImage() {
 }
 
 loadRideLines();
+loadNations();
 loadBackground();
 </script>
 </body>
