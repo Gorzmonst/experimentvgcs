@@ -23,7 +23,7 @@
     box-shadow: 0 2px 8px rgba(0,0,0,0.1);
   }
   .controls label { display: block; margin: 10px 0 5px; font-weight: bold; }
-  .controls input[type="file"], .controls input[type="range"] {
+  .controls input[type="file"] {
     width: 100%;
     padding: 8px;
     margin-bottom: 10px;
@@ -49,7 +49,6 @@
     padding: 14px 32px;
   }
   .btn-download:hover { background: #e6c15a; }
-  .btn.active { background: #e74c3c; }
 
   #board {
     width: 1920px;
@@ -73,6 +72,7 @@
     width: 800px;
     height: 155px;
     overflow: hidden;
+    z-index: 10;
   }
   .deck-img-wrap {
     position: relative;
@@ -80,7 +80,7 @@
     height: 100%;
     flex-shrink: 0;
     overflow: hidden;
-    cursor: move;
+    z-index: 11;
   }
   .deck-img {
     width: 100%;
@@ -88,7 +88,7 @@
     object-fit: cover;
     object-position: left center;
     display: block;
-    pointer-events: none;
+    z-index: 12;
   }
   .deck-img-wrap::after {
     content: '';
@@ -99,6 +99,7 @@
     height: 100%;
     background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,1));
     pointer-events: none;
+    z-index: 13;
   }
   .info {
     flex: 1;
@@ -106,6 +107,7 @@
     display: flex;
     flex-direction: column;
     justify-content: center;
+    z-index: 11;
   }
   .code {
     font-size: 34px;
@@ -124,6 +126,7 @@
     font-size: 15px;
     text-shadow: 1px 1px 2px #000;
     pointer-events: none;
+    z-index: 20;
   }
   .note { font-size: 13px; color: #666; margin-top: 10px; }
   .status { color: #0a0; font-weight: bold; }
@@ -131,14 +134,6 @@
   .button-area {
     text-align: center;
     margin: 15px 0;
-  }
-  #adjustPanel {
-    display: none;
-    margin: 10px 0;
-    padding: 10px;
-    background: #fafafa;
-    border: 1px solid #ddd;
-    border-radius: 6px;
   }
 </style>
 </head>
@@ -155,20 +150,11 @@
 
   <div class="button-area">
     <button class="btn" onclick="loadAndGenerate()">生成する</button>
-    <button class="btn" id="adjustModeBtn" onclick="toggleAdjustMode()">画像調整モード: OFF</button>
     <button class="btn btn-download" id="downloadBtn" style="display:none;" onclick="downloadImage()">画像を保存（PNG）</button>
   </div>
 
-  <div id="adjustPanel">
-    <div>選択中の画像をドラッグで移動、スライダーで拡大縮小</div>
-    拡大率 <input type="range" id="zoomSlider" min="50" max="200" value="100" oninput="onZoom(this.value)">
-    <span id="zoomVal">100%</span>
-    <button onclick="resetSelected()">選択をリセット</button>
-    <button onclick="resetAll()">全リセット</button>
-  </div>
-
   <p class="note">
-    ※ 画像調整モードでカード画像をドラッグ・拡大縮小できます。
+    ※ カード画像は背景の前面に表示されます（z-index指定済み）。
   </p>
 </div>
 
@@ -181,14 +167,10 @@ let rideMap = {};
 let headers = [];
 let rideLoaded = false;
 let bgLoaded = false;
-let adjustMode = false;
-let imageAdj = [];
-let selectedIdx = null;
-let dragging = null;
 
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/14 23:54';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/14 23:56';
 
 const positions = [
   { top: 171, left: 97 },
@@ -306,7 +288,6 @@ function loadAndGenerate() {
 
   const board = document.getElementById('board');
   board.innerHTML = '';
-  imageAdj = top8.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
 
   const timestamp = document.createElement('div');
   timestamp.className = 'timestamp';
@@ -325,17 +306,18 @@ function loadAndGenerate() {
     entry.className = 'entry';
     entry.style.top = positions[i].top + 'px';
     entry.style.left = positions[i].left + 'px';
-    entry.dataset.index = i;
 
     const wrap = document.createElement('div');
     wrap.className = 'deck-img-wrap';
-    wrap.dataset.index = i;
 
     const img = document.createElement('img');
     img.className = 'deck-img';
     img.crossOrigin = 'anonymous';
     img.src = imgUrl || '';
-    img.onerror = function() { this.style.display = 'none'; };
+    img.onerror = function() { 
+      this.style.display = 'none'; 
+      console.warn('画像読み込み失敗:', imgUrl);
+    };
 
     wrap.appendChild(img);
 
@@ -349,77 +331,6 @@ function loadAndGenerate() {
   });
 
   document.getElementById('downloadBtn').style.display = 'inline-block';
-  setupDrag();
-}
-
-function toggleAdjustMode() {
-  adjustMode = !adjustMode;
-  const btn = document.getElementById('adjustModeBtn');
-  btn.textContent = `画像調整モード: ${adjustMode ? 'ON' : 'OFF'}`;
-  btn.classList.toggle('active', adjustMode);
-  document.getElementById('adjustPanel').style.display = adjustMode ? 'block' : 'none';
-}
-
-function setupDrag() {
-  const board = document.getElementById('board');
-  board.querySelectorAll('.deck-img-wrap').forEach(wrap => {
-    wrap.addEventListener('pointerdown', (e) => {
-      if (!adjustMode) return;
-      const idx = parseInt(wrap.dataset.index);
-      selectedIdx = idx;
-      const adj = imageAdj[idx];
-      dragging = { index: idx, startX: e.clientX, startY: e.clientY, startDx: adj.dx, startDy: adj.dy };
-      wrap.setPointerCapture(e.pointerId);
-      updateZoomSlider();
-      e.preventDefault();
-    });
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const adj = imageAdj[dragging.index];
-    adj.dx = dragging.startDx + (e.clientX - dragging.startX);
-    adj.dy = dragging.startDy + (e.clientY - dragging.startY);
-    applyAdj(dragging.index);
-  });
-
-  window.addEventListener('pointerup', () => { dragging = null; });
-}
-
-function applyAdj(idx) {
-  const wrap = document.querySelector(`.deck-img-wrap[data-index="${idx}"]`);
-  if (!wrap) return;
-  const adj = imageAdj[idx];
-  wrap.style.transform = `translate(${adj.dx}px, ${adj.dy}px) scale(${adj.zoom})`;
-}
-
-function onZoom(val) {
-  if (selectedIdx === null) return;
-  imageAdj[selectedIdx].zoom = val / 100;
-  document.getElementById('zoomVal').textContent = val + '%';
-  applyAdj(selectedIdx);
-}
-
-function updateZoomSlider() {
-  if (selectedIdx === null) return;
-  const z = Math.round(imageAdj[selectedIdx].zoom * 100);
-  document.getElementById('zoomSlider').value = z;
-  document.getElementById('zoomVal').textContent = z + '%';
-}
-
-function resetSelected() {
-  if (selectedIdx === null) return;
-  imageAdj[selectedIdx] = { dx: 0, dy: 0, zoom: 1 };
-  applyAdj(selectedIdx);
-  updateZoomSlider();
-}
-
-function resetAll() {
-  imageAdj.forEach((_, i) => {
-    imageAdj[i] = { dx: 0, dy: 0, zoom: 1 };
-    applyAdj(i);
-  });
-  selectedIdx = null;
 }
 
 async function downloadImage() {
