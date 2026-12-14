@@ -114,39 +114,39 @@
   }
   .info {
     flex: 1;
-    padding: 18px 16px 18px 12px;
+    padding: 10px 16px 10px 12px;
     display: flex;
     flex-direction: column;
     justify-content: center;
   }
-.code {
-  font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
-  font-size: 58px;
-  font-weight: bold;
-  letter-spacing: 1px;
-  -webkit-text-stroke: 0.5px #000;
-  text-shadow: 
-    0.5px 0.5px 0 #000,
-   -0.5px -0.5px 0 #000,
-    0.5px -0.5px 0 #000,
-   -0.5px 0.5px 0 #000;
-}
-.name {
-  font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
-  font-size: 54px;
-  font-weight: bold;
-  margin-top: 2px;
-  -webkit-text-stroke: 0.5px #000;
-  text-shadow: 
-    0.5px 0.5px 0 #000,
-   -0.5px -0.5px 0 #000,
-    0.5px -0.5px 0 #000,
-   -0.5px 0.5px 0 #000;
-}
-.name .senshu {
-  font-size: 34px;
-  font-weight: bold;
-}
+  .code {
+    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
+    font-size: 58px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    -webkit-text-stroke: 0.5px #000;
+    text-shadow: 
+      0.5px 0.5px 0 #000,
+     -0.5px -0.5px 0 #000,
+      0.5px -0.5px 0 #000,
+     -0.5px 0.5px 0 #000;
+  }
+  .name {
+    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
+    font-size: 56px;
+    font-weight: bold;
+    margin-top: 0px;
+    -webkit-text-stroke: 0.5px #000;
+    text-shadow: 
+      0.5px 0.5px 0 #000,
+     -0.5px -0.5px 0 #000,
+      0.5px -0.5px 0 #000,
+     -0.5px 0.5px 0 #000;
+  }
+  .name .senshu {
+    font-size: 36px;
+    font-weight: bold;
+  }
   .timestamp {
     position: absolute;
     bottom: 12px;
@@ -201,7 +201,7 @@
   </div>
 
   <p class="note">
-    ※ デッキログコードは国家色で縁取りされます。名前と「選手」はサイズが異なります。
+    ※ デッキログコードは国家色で縁取りされます。
   </p>
 </div>
 
@@ -227,7 +227,7 @@ let dragging = null;
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:44';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:54';
 
 const positions = [
   { top: 172, left: 97 },
@@ -258,14 +258,12 @@ function getImageUrl(cardNo) {
 
 function loadCardImage(url, imgElement) {
   if (!url) return;
-  const tryLoad = (useCors) => {
-    const img = new Image();
-    if (useCors) img.crossOrigin = 'anonymous';
-    img.onload = () => { imgElement.src = url; };
-    img.onerror = () => { if (useCors) tryLoad(false); };
-    img.src = url;
+  imgElement.crossOrigin = 'anonymous';
+  imgElement.src = url;
+  imgElement.onerror = function() {
+    this.removeAttribute('crossOrigin');
+    this.src = url;
   };
-  tryLoad(true);
 }
 
 function buildRideMap(data) {
@@ -436,7 +434,7 @@ function loadAndGenerate() {
     const info = document.createElement('div');
     info.className = 'info';
     info.innerHTML = `
-      <div class="code" style="-webkit-text-stroke: 0.3px ${borderColor}; text-shadow: 0.3px 0.3px 0 ${borderColor}, -0.3px -0.3px 0 ${borderColor}, 0.3px -0.3px 0 ${borderColor}, -0.3px 0.3px 0 ${borderColor};">${code}</div>
+      <div class="code" style="-webkit-text-stroke: 0.5px ${borderColor}; text-shadow: 0.5px 0.5px 0 ${borderColor}, -0.5px -0.5px 0 ${borderColor}, 0.5px -0.5px 0 ${borderColor}, -0.5px 0.5px 0 ${borderColor};">${code}</div>
       <div class="name">${name}<span class="senshu">選手</span></div>
     `;
 
@@ -530,6 +528,7 @@ async function downloadImage() {
     const canvas = await html2canvas(board, {
       scale: 1,
       useCORS: true,
+      allowTaint: false,
       backgroundColor: null,
       logging: false,
       width: 1920,
@@ -540,7 +539,7 @@ async function downloadImage() {
     link.href = canvas.toDataURL('image/png');
     link.click();
   } catch (e) {
-    alert('画像保存に失敗しました。\n' + e.message);
+    alert('画像保存に失敗しました。\n公式サイトの画像が外部からの読み込みを制限している可能性があります。\n' + e.message);
   } finally {
     board.style.transform = originalTransform;
   }
