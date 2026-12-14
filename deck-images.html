@@ -121,30 +121,30 @@
   }
   .code {
     font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
-    font-size: 58px;
+    font-size: 56px;
     font-weight: bold;
     letter-spacing: 1px;
-    -webkit-text-stroke: 0.5px #000;
+    -webkit-text-stroke: 0.15px #000;
     text-shadow: 
-      0.5px 0.5px 0 #000,
-     -0.5px -0.5px 0 #000,
-      0.5px -0.5px 0 #000,
-     -0.5px 0.5px 0 #000;
+      0.15px 0.15px 0 #000,
+     -0.15px -0.15px 0 #000,
+      0.15px -0.15px 0 #000,
+     -0.15px 0.15px 0 #000;
   }
   .name {
     font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif;
-    font-size: 56px;
+    font-size: 72px;
     font-weight: bold;
-    margin-top: 0px;
-    -webkit-text-stroke: 0.5px #000;
+    margin-top: -4px;
+    -webkit-text-stroke: 0.15px #000;
     text-shadow: 
-      0.5px 0.5px 0 #000,
-     -0.5px -0.5px 0 #000,
-      0.5px -0.5px 0 #000,
-     -0.5px 0.5px 0 #000;
+      0.15px 0.15px 0 #000,
+     -0.15px -0.15px 0 #000,
+      0.15px -0.15px 0 #000,
+     -0.15px 0.15px 0 #000;
   }
   .name .senshu {
-    font-size: 36px;
+    font-size: 56px;
     font-weight: bold;
   }
   .timestamp {
@@ -227,7 +227,7 @@ let dragging = null;
 const BG_URL = './expvgcs_background2.png';
 const RIDELINES_URL = './ridelines.csv';
 const NATIONS_URL = './nations.csv';
-const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:54';
+const GROK_GENERATED_AT = 'Grok生成: 2026/12/15 00:59';
 
 const positions = [
   { top: 172, left: 97 },
@@ -434,7 +434,7 @@ function loadAndGenerate() {
     const info = document.createElement('div');
     info.className = 'info';
     info.innerHTML = `
-      <div class="code" style="-webkit-text-stroke: 0.5px ${borderColor}; text-shadow: 0.5px 0.5px 0 ${borderColor}, -0.5px -0.5px 0 ${borderColor}, 0.5px -0.5px 0 ${borderColor}, -0.5px 0.5px 0 ${borderColor};">${code}</div>
+      <div class="code" style="-webkit-text-stroke: 0.15px ${borderColor}; text-shadow: 0.15px 0.15px 0 ${borderColor}, -0.15px -0.15px 0 ${borderColor}, 0.15px -0.15px 0 ${borderColor}, -0.15px 0.15px 0 ${borderColor};">${code}</div>
       <div class="name">${name}<span class="senshu">選手</span></div>
     `;
 
