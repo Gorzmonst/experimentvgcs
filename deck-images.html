@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FINAL決勝進出者 画像作成ツール</title>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <style>
   * { box-sizing: border-box; }
   body {
@@ -138,7 +139,7 @@
   </div>
 
   <p class="note">
-    ※ 読み込み失敗時はエラー内容を表示します。
+    ※ usage.html と同じ方法で ridelines.csv を読み込みます。
   </p>
 </div>
 
@@ -153,10 +154,7 @@ let rideLoaded = false;
 let bgLoaded = false;
 
 const BG_URL = './expvgcs_background2.png';
-const RIDELINES_URLS = [
-  './ridelines.csv',
-  'https://gorzmonst.github.io/experimentvgcs/ridelines.csv'
-];
+const RIDELINES_URL = './ridelines.csv';
 
 const positions = [
   { top: 171, left: 97 },
@@ -169,104 +167,74 @@ const positions = [
   { top: 821, left: 1026 },
 ];
 
-function parseCSV(text) {
-  const lines = text.trim().split(/\r?\n/);
-  return lines.map(line => {
-    const result = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      const char = line[i];
-      if (char === '"') inQuotes = !inQuotes;
-      else if (char === ',' && !inQuotes) {
-        result.push(current.trim().replace(/^"|"$/g, ''));
-        current = '';
-      } else current += char;
-    }
-    result.push(current.trim().replace(/^"|"$/g, ''));
-    return result;
-  });
-}
-
-function parsePipeCSV(text) {
-  const lines = text.trim().split(/\r?\n/);
-  const result = [];
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('---') || trimmed.startsWith('===')) continue;
-    const cells = trimmed.split('|').map(cell => cell.trim());
-    if (cells.length >= 2 && cells[0]) {
-      result.push(cells);
-    }
-  }
-  return result;
+function normKey(s) {
+  return String(s || '')
+    .normalize('NFKC')
+    .replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"')
+    .replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'")
+    .replace(/\s+/g, '');
 }
 
 function getImageUrl(cardNo) {
   if (!cardNo) return '';
   const parts = cardNo.split('/');
-  if (parts.length !== 2) return '';
-  const setCode = parts[0];
-  const num = parts[1].padStart(3, '0');
-  const filename = setCode.toLowerCase().replace(/-/g, '') + '_' + num + '.png';
-  return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${setCode}/${filename}`;
+  if (parts.length < 2) return '';
+  const set = parts[0].trim();
+  let num = parts[1].trim();
+  if (!set || !num) return '';
+  if (/^\d+$/.test(num)) num = num.padStart(3, '0');
+  const setLower = set.toLowerCase().replace(/-/g, '');
+  return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${set}/${setLower}_${num}.png`;
 }
 
-async function tryFetch(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`HTTP ${res.status} (${url})`);
-  return await res.text();
+function buildRideMap(data) {
+  rideMap = {};
+  data.forEach(row => {
+    const full = (row['正式名称'] || '').trim();
+    const cardNo = (row['カード番号'] || '').trim();
+    if (!full && !cardNo) return;
+
+    if (full) {
+      rideMap[normKey(full)] = cardNo;
+    }
+
+    for (let i = 1; i <= 4; i++) {
+      const abbr = (row[`略称${i}`] || '').trim();
+      if (abbr) {
+        rideMap[normKey(abbr)] = cardNo;
+      }
+    }
+  });
 }
 
 async function loadRideLines() {
   const statusEl = document.getElementById('rideStatus');
-  let lastError = null;
+  try {
+    const res = await fetch(RIDELINES_URL);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
 
-  for (const url of RIDELINES_URLS) {
-    try {
-      statusEl.textContent = `読み込み中: ${url}`;
-      const text = await tryFetch(url);
-      const rows = parsePipeCSV(text);
-      if (rows.length < 2) throw new Error('有効なデータ行がありません');
-
-      rideMap = {};
-      const header = rows[0];
-      let nameIdx = header.findIndex(h => h.includes('正式名称'));
-      let cardIdx = header.findIndex(h => h.includes('カード番号'));
-      let abbrStart = header.findIndex(h => h.includes('略称1'));
-
-      if (nameIdx === -1) nameIdx = 0;
-      if (cardIdx === -1) cardIdx = 1;
-      if (abbrStart === -1) abbrStart = 3;
-
-      for (let i = 1; i < rows.length; i++) {
-        const row = rows[i];
-        if (row.length < 2) continue;
-        const officialName = row[nameIdx]?.trim();
-        const cardNo = row[cardIdx]?.trim();
-        if (!officialName || !cardNo) continue;
-
-        rideMap[officialName] = cardNo;
-        for (let j = 0; j < 4; j++) {
-          const abbr = row[abbrStart + j]?.trim();
-          if (abbr) rideMap[abbr] = cardNo;
-        }
+    Papa.parse(text, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (result) => {
+        buildRideMap(result.data);
+        const count = Object.keys(rideMap).length;
+        rideLoaded = count > 0;
+        statusEl.textContent = `ridelines.csv 読み込み完了（${count}件）`;
+        statusEl.className = rideLoaded ? 'status' : 'status error';
+        if (!rideLoaded) console.warn('rideMap is empty', result.data);
+      },
+      error: (err) => {
+        statusEl.textContent = 'パースエラー: ' + err.message;
+        statusEl.className = 'status error';
       }
-
-      if (Object.keys(rideMap).length === 0) throw new Error('マッチするデータが0件');
-
-      rideLoaded = true;
-      statusEl.textContent = `ridelines.csv 読み込み完了（${Object.keys(rideMap).length}件） [${url}]`;
-      statusEl.className = 'status';
-      return;
-    } catch (e) {
-      lastError = e;
-      console.warn('失敗:', url, e.message);
-    }
+    });
+  } catch (e) {
+    statusEl.textContent = 'ridelines.csv の読み込みに失敗しました: ' + e.message;
+    statusEl.className = 'status error';
+    console.error(e);
   }
-
-  statusEl.textContent = 'ridelines.csv の読み込みに失敗しました: ' + (lastError?.message || '不明なエラー');
-  statusEl.className = 'status error';
 }
 
 function loadBackground() {
@@ -292,10 +260,14 @@ document.getElementById('resultsFile').addEventListener('change', function(e) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = function(ev) {
-    const rows = parseCSV(ev.target.result);
-    if (rows.length < 2) return alert('CSVが空です');
-    headers = rows[0];
-    resultsData = rows.slice(1).filter(r => r.some(cell => cell));
+    Papa.parse(ev.target.result, {
+      header: true,
+      skipEmptyLines: true,
+      complete: (results) => {
+        headers = results.meta.fields || [];
+        resultsData = results.data;
+      }
+    });
   };
   reader.readAsText(file, 'UTF-8');
 });
@@ -305,18 +277,14 @@ function loadAndGenerate() {
   if (!bgLoaded) return alert('背景画像がまだ読み込まれていません');
   if (resultsData.length === 0) return alert('トナメルCSVを読み込んでください');
 
-  const rankIdx = headers.findIndex(h => h.includes('順位'));
-  const nameIdx = headers.findIndex(h => h.includes('プレイヤーネーム'));
-  const deckIdx = headers.findIndex(h => h.includes('使用されるデッキのG3'));
-  const codeIdx = headers.findIndex(h => h.includes('使用されるデッキのデッキログ'));
-
-  if (nameIdx === -1 || deckIdx === -1 || codeIdx === -1) {
-    return alert('必要な列が見つかりません');
-  }
+  const nameKey = headers.find(h => h.includes('プレイヤーネーム')) || 'プレイヤーネーム';
+  const deckKey = headers.find(h => h.includes('使用されるデッキのG3')) || '使用されるデッキのG3';
+  const codeKey = headers.find(h => h.includes('使用されるデッキのデッキログ')) || '使用されるデッキのデッキログ';
+  const rankKey = headers.find(h => h.includes('順位')) || '順位';
 
   let sorted = [...resultsData];
-  if (rankIdx !== -1) {
-    sorted.sort((a, b) => (parseInt(a[rankIdx]) || 999) - (parseInt(b[rankIdx]) || 999));
+  if (resultsData[0] && resultsData[0][rankKey] != null) {
+    sorted.sort((a, b) => (parseInt(a[rankKey]) || 999) - (parseInt(b[rankKey]) || 999));
   }
   const top8 = sorted.slice(0, 8);
 
@@ -325,10 +293,10 @@ function loadAndGenerate() {
 
   top8.forEach((row, i) => {
     if (i >= positions.length) return;
-    const name = row[nameIdx] || '';
-    const deckName = (row[deckIdx] || '').trim();
-    const code = row[codeIdx] || '';
-    const cardNo = rideMap[deckName] || '';
+    const name = row[nameKey] || '';
+    const deckName = (row[deckKey] || '').trim();
+    const code = row[codeKey] || '';
+    const cardNo = rideMap[normKey(deckName)] || '';
     const imgUrl = getImageUrl(cardNo);
 
     const entry = document.createElement('div');
