@@ -159,6 +159,7 @@
     <button id="adjustModeBtn" onclick="toggleAdjustMode()">円グラフ調整モード: OFF</button>
     <button onclick="resetAll()">全画像の位置・拡大率をリセット</button>
     <button onclick="resetPercentPos()">％表示の位置をリセット</button>
+    <button onclick="saveCanvas()">画像を保存</button>
   </p>
 
   <canvas id="snsCanvas" width="1920" height="1080"></canvas>
@@ -189,7 +190,6 @@
     }
 
     const FONT = '"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",Meiryo,sans-serif';
-    // 円グラフ位置はUIから動的に取得
     const FACE = { x: 0.5, y: 0.35 };
     const ZOOM_MIN = 0.3, ZOOM_MAX = 5;
 
@@ -209,6 +209,8 @@
     let splitState = {};
 
     let nationColorMap = {};
+    let bgImage = null;
+    let bgLoaded = false;
 
     function reloadCSVs() {
       document.getElementById('rideStatus').textContent = 'ライドラインマッピング読み込み中...';
@@ -281,7 +283,6 @@
               res.data.forEach(row => {
                 const nation = (row['国家'] || '').trim().replace(/\s+/g, '');
                 let color = (row['色'] || '').trim();
-                // 色コードの整形
                 if (color && !color.startsWith('#')) color = '#' + color;
                 if (nation && color) nationColorMap[nation] = color;
               });
@@ -305,18 +306,15 @@
         .replace(/\s+/g, '');
     }
 
-function getCardImageUrl(cardNo) {
-  if (!cardNo) return null;
-  // 旧外部URLと同じ規則でファイル名を生成
-  // 例: DZ-SS07/001 → dzss07_001.png
-  //     dzss07_001  → dzss07_001.png
-  let safe = String(cardNo).trim()
-    .replace(/\//g, '_')          // / を _ に
-    .replace(/-/g, '')            // ハイフン除去
-    .toLowerCase();               // 小文字化
-  if (!safe) return null;
-  return `./cards/${safe}.png`;
-}
+    function getCardImageUrl(cardNo) {
+      if (!cardNo) return null;
+      let safe = String(cardNo).trim()
+        .replace(/\//g, '_')
+        .replace(/-/g, '')
+        .toLowerCase();
+      if (!safe) return null;
+      return `./cards/${safe}.png`;
+    }
 
     function loadBackground() {
       const img = new Image();
@@ -425,7 +423,6 @@ function getCardImageUrl(cardNo) {
     }
 
     function getRideInfo(deckName) {
-      // 同名カードの場合
       for (const [base, def] of Object.entries(AMBIGUOUS_DECKS)) {
         for (const v of def.variants) {
           if (deckName === v.name) {
@@ -439,7 +436,6 @@ function getCardImageUrl(cardNo) {
           }
         }
       }
-      // 通常の検索（完全一致）
       return rideMap[normKey(deckName)] || null;
     }
 
@@ -506,7 +502,7 @@ function getCardImageUrl(cardNo) {
 
       imageAdj = sortedData.map(() => ({ dx: 0, dy: 0, zoom: 1 }));
       percentAdj = sortedData.map(() => ({ dx: 0, dy: 0 }));
-      percentAdj.push({ dx: 0, dy: 0 }); // その他用
+      percentAdj.push({ dx: 0, dy: 0 });
       selectedIdx = null;
       updateAdjustPanel();
     }
@@ -620,43 +616,68 @@ function getCardImageUrl(cardNo) {
       renderSnsCanvas();
     }
 
-function getSnsImage(deckName) {
-  const info = getRideInfo(deckName);
-  if (!info) { deckImgState[deckName] = '未登録'; return null; }
-  if (!info.画像URL) { deckImgState[deckName] = '番号未設定'; return null; }
-  const url = info.画像URL;
-  let e = snsImgCache[url];
-  if (!e) {
-    e = { img: null, ok: false, tainted: false, failed: false };
-    snsImgCache[url] = e;
+    function saveCanvas() {
+      const cv = document.getElementById('snsCanvas');
+      if (!cv) return;
 
-    const img = new Image();
-    // ローカル（同一オリジン）の場合は crossOrigin を付けない
-    const isLocal = url.startsWith('./') || url.startsWith('/') || !url.startsWith('http');
-    if (!isLocal) img.crossOrigin = 'anonymous';
+      try {
+        const dataURL = cv.toDataURL('image/png');
+        const link = document.createElement('a');
 
-    img.onload = () => {
-      if (img.naturalWidth > 0) {
-        e.img = img;
-        e.ok = true;
-        e.tainted = false;
-        renderSnsCanvas();
+        const topText = (document.getElementById('topText').value || 'デッキ使用率分布')
+          .replace(/[\\/:*?"<>|]/g, '_');
+        const now = new Date();
+        const ts = now.getFullYear() +
+          String(now.getMonth() + 1).padStart(2, '0') +
+          String(now.getDate()).padStart(2, '0') + '_' +
+          String(now.getHours()).padStart(2, '0') +
+          String(now.getMinutes()).padStart(2, '0');
+
+        link.download = `${topText}_${ts}.png`;
+        link.href = dataURL;
+        link.click();
+      } catch (e) {
+        alert('画像の保存に失敗しました。\nキャンバスが汚染されている可能性があります。');
+        console.error(e);
       }
-    };
-    img.onerror = () => {
-      console.warn('画像読み込み失敗:', url);
-      e.failed = true;
-      renderSnsCanvas();
-    };
-    img.src = url;
-  }
-  if (e.ok) {
-    deckImgState[deckName] = 'OK';
-    return e.img;
-  }
-  deckImgState[deckName] = e.failed ? '読み込み失敗' : '読み込み中';
-  return null;
-}
+    }
+
+    function getSnsImage(deckName) {
+      const info = getRideInfo(deckName);
+      if (!info) { deckImgState[deckName] = '未登録'; return null; }
+      if (!info.画像URL) { deckImgState[deckName] = '番号未設定'; return null; }
+      const url = info.画像URL;
+      let e = snsImgCache[url];
+      if (!e) {
+        e = { img: null, ok: false, tainted: false, failed: false };
+        snsImgCache[url] = e;
+
+        const img = new Image();
+        const isLocal = url.startsWith('./') || url.startsWith('/') || !url.startsWith('http');
+        if (!isLocal) img.crossOrigin = 'anonymous';
+
+        img.onload = () => {
+          if (img.naturalWidth > 0) {
+            e.img = img;
+            e.ok = true;
+            e.tainted = false;
+            renderSnsCanvas();
+          }
+        };
+        img.onerror = () => {
+          console.warn('画像読み込み失敗:', url);
+          e.failed = true;
+          renderSnsCanvas();
+        };
+        img.src = url;
+      }
+      if (e.ok) {
+        deckImgState[deckName] = 'OK';
+        return e.img;
+      }
+      deckImgState[deckName] = e.failed ? '読み込み失敗' : '読み込み中';
+      return null;
+    }
 
     function fitText(ctx, text, maxW) {
       if (ctx.measureText(text).width <= maxW) return text;
@@ -698,7 +719,6 @@ function getSnsImage(deckName) {
       const W = 1920, H = 1080;
       sliceGeoms = [];
 
-      // 背景
       if (bgLoaded && bgImage) {
         ctx.drawImage(bgImage, 0, 0, W, H);
       } else {
@@ -732,7 +752,6 @@ function getSnsImage(deckName) {
 
       const padX = parseInt(document.getElementById('listX').value, 10) || 50;
       const listTextColor = document.getElementById('listTextColor').value || '#000000';
-      const eventName = '';
       ctx.textBaseline = 'alphabetic';
 
       const listTop = parseInt(document.getElementById('listTop').value, 10) || 235;
@@ -742,8 +761,6 @@ function getSnsImage(deckName) {
       const contentH = baseRowH * (listScale / 100);
       const spacing = contentH * ((lineSpacing / 100) - 1);
       const rowH = contentH + spacing;
-      const thumbH = contentH - 12;
-      const thumbW = thumbH * 0.716;
       const fontPx = parseInt(document.getElementById('listFontSize').value, 10) || 28;
 
       slices.forEach((s, i) => {
@@ -752,15 +769,11 @@ function getSnsImage(deckName) {
         const nation = (info?.国家 || '').trim().replace(/\s+/g, '');
         const dotColor = nationColorMap[nation] || s.color;
 
-        // 1. 点
         ctx.fillStyle = dotColor;
         ctx.beginPath();
         ctx.arc(padX + 14, cy, 14, 0, Math.PI * 2);
         ctx.fill();
 
-        // 2. カード画像は削除
-
-        // 3. カード名
         const nameX = padX + 40;
         ctx.textBaseline = 'middle';
         ctx.fillStyle = listTextColor;
@@ -768,14 +781,12 @@ function getSnsImage(deckName) {
         ctx.font = `${fontPx}px ${FONT}`;
         ctx.fillText(s.name, nameX, cy);
 
-        // 4. 使用率（右揃え）
         ctx.textAlign = 'right';
         ctx.font = `bold ${fontPx}px ${FONT}`;
         const percentText = `${s.percent}%`;
         const percentX = parseInt(document.getElementById('percentX').value, 10) || 900;
         ctx.fillText(percentText, percentX, cy);
 
-        // 5. 人数（右揃え）
         const countText = `（${s.count}人）`;
         const countX = parseInt(document.getElementById('countX').value, 10) || 1080;
         ctx.font = `${fontPx}px ${FONT}`;
@@ -825,7 +836,6 @@ function getSnsImage(deckName) {
         ctx.stroke();
       });
 
-      // 4) 割合ラベル（距離・表示ON/OFF対応）
       const showPercent = document.getElementById('showPercent').checked;
       const distRatio = parseInt(document.getElementById('percentDist').value, 10) / 100;
       if (showPercent) {
@@ -854,7 +864,6 @@ function getSnsImage(deckName) {
         });
       }
 
-      // 下部40px黒帯にテキスト描画
       const bottomText = (document.getElementById('bottomText').value || '').trim();
       if (bottomText) {
         const align = document.querySelector('input[name="bottomAlign"]:checked')?.value || 'left';
@@ -876,7 +885,6 @@ function getSnsImage(deckName) {
         ctx.restore();
       }
 
-      // 上部140px黒帯にテキスト描画
       const topText = (document.getElementById('topText').value || '').trim();
       if (topText) {
         const align = document.querySelector('input[name="topAlign"]:checked')?.value || 'left';
@@ -980,7 +988,6 @@ function getSnsImage(deckName) {
       cv.addEventListener('pointerdown', (e) => {
         if (!adjustMode) return;
         const p = pos(e);
-        // まず％ラベルを優先
         const pIdx = percentAt(p.x, p.y);
         if (pIdx !== null) {
           selectedIdx = pIdx;
@@ -992,7 +999,6 @@ function getSnsImage(deckName) {
           scheduleRender();
           return;
         }
-        // 次にスライス
         const idx = sliceAt(p.x, p.y);
         if (idx === null) return;
         selectedIdx = idx;
