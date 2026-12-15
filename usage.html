@@ -307,14 +307,10 @@
 
     function getCardImageUrl(cardNo) {
       if (!cardNo) return null;
-      const parts = cardNo.split('/');
-      if (parts.length < 2) return null;
-      const set = parts[0].trim();
-      let num = parts[1].trim();
-      if (!set || !num) return null;
-      if (/^\d+$/.test(num)) num = num.padStart(3, '0');
-      const setLower = set.toLowerCase().replace(/-/g, '');
-      return `https://cf-vanguard.com/wordpress/wp-content/images/cardlist/${set}/${setLower}_${num}.png`;
+      // ファイル名として使える形に変換（/ を _ に置換）
+      const safe = String(cardNo).trim().replace(/[/\\]/g, '_');
+      if (!safe) return null;
+      return `./cards/${safe}.png`;
     }
 
     function loadBackground() {
