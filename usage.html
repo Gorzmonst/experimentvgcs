@@ -305,13 +305,18 @@
         .replace(/\s+/g, '');
     }
 
-    function getCardImageUrl(cardNo) {
-      if (!cardNo) return null;
-      // ファイル名として使える形に変換（/ を _ に置換）
-      const safe = String(cardNo).trim().replace(/[/\\]/g, '_');
-      if (!safe) return null;
-      return `./cards/${safe}.png`;
-    }
+function getCardImageUrl(cardNo) {
+  if (!cardNo) return null;
+  // 旧外部URLと同じ規則でファイル名を生成
+  // 例: DZ-SS07/001 → dzss07_001.png
+  //     dzss07_001  → dzss07_001.png
+  let safe = String(cardNo).trim()
+    .replace(/\//g, '_')          // / を _ に
+    .replace(/-/g, '')            // ハイフン除去
+    .toLowerCase();               // 小文字化
+  if (!safe) return null;
+  return `./cards/${safe}.png`;
+}
 
     function loadBackground() {
       const img = new Image();
