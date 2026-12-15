@@ -615,35 +615,43 @@
       renderSnsCanvas();
     }
 
-    function getSnsImage(deckName) {
-      const info = getRideInfo(deckName);
-      if (!info) { deckImgState[deckName] = '未登録'; return null; }
-      if (!info.画像URL) { deckImgState[deckName] = '番号未設定'; return null; }
-      const url = info.画像URL;
-      let e = snsImgCache[url];
-      if (!e) {
-        e = { img: null, ok: false, tainted: false, failed: false };
-        snsImgCache[url] = e;
-        const tryLoad = (cors) => {
-          const img = new Image();
-          if (cors) img.crossOrigin = 'anonymous';
-          img.onload = () => {
-            if (img.naturalWidth > 0) { e.img = img; e.ok = true; e.tainted = !cors; renderSnsCanvas(); }
-          };
-          img.onerror = () => {
-            if (cors) tryLoad(false); else { e.failed = true; renderSnsCanvas(); }
-          };
-          img.src = url;
-        };
-        tryLoad(true);
+function getSnsImage(deckName) {
+  const info = getRideInfo(deckName);
+  if (!info) { deckImgState[deckName] = '未登録'; return null; }
+  if (!info.画像URL) { deckImgState[deckName] = '番号未設定'; return null; }
+  const url = info.画像URL;
+  let e = snsImgCache[url];
+  if (!e) {
+    e = { img: null, ok: false, tainted: false, failed: false };
+    snsImgCache[url] = e;
+
+    const img = new Image();
+    // ローカル（同一オリジン）の場合は crossOrigin を付けない
+    const isLocal = url.startsWith('./') || url.startsWith('/') || !url.startsWith('http');
+    if (!isLocal) img.crossOrigin = 'anonymous';
+
+    img.onload = () => {
+      if (img.naturalWidth > 0) {
+        e.img = img;
+        e.ok = true;
+        e.tainted = false;
+        renderSnsCanvas();
       }
-      if (e.ok) {
-        deckImgState[deckName] = e.tainted ? '表示のみ' : 'OK';
-        return e.img;
-      }
-      deckImgState[deckName] = e.failed ? '読み込み失敗' : '読み込み中';
-      return null;
-    }
+    };
+    img.onerror = () => {
+      console.warn('画像読み込み失敗:', url);
+      e.failed = true;
+      renderSnsCanvas();
+    };
+    img.src = url;
+  }
+  if (e.ok) {
+    deckImgState[deckName] = 'OK';
+    return e.img;
+  }
+  deckImgState[deckName] = e.failed ? '読み込み失敗' : '読み込み中';
+  return null;
+}
 
     function fitText(ctx, text, maxW) {
       if (ctx.measureText(text).width <= maxW) return text;
